@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
+  <meta name="theme-color" content="#0b101d">
+  <title>GCFI WiFi Zone</title>
+  <link rel="stylesheet" href="./panel.css">
+  <script src="./panel.js" defer></script>
+</head>
+<body>
+  <header class="header">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">G</span>
+      <div>
+        <p class="brand-name">GCFI <span>WiFi Zone</span></p>
+        <p class="brand-subtitle">Espace du personnel</p>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="intro" aria-labelledby="intro-title">
+      <div class="signal" aria-hidden="true"></div>
+      <h1 id="intro-title">Votre espace<br> WiFi Zone</h1>
+      <p>Connectez-vous avec le code de votre entreprise. Si vous avez reçu une invitation, ouvrez le lien transmis par votre administrateur.</p>
+    </aside>
+
+    <div class="content">
+      <noscript><p class="card">Activez JavaScript dans votre navigateur pour accéder au panel.</p></noscript>
+      <p id="loading" class="card" role="status" hidden>Vérification de la session…</p>
+      <section id="sign-in" class="card" aria-labelledby="sign-in-title" hidden>
+        <h2 id="sign-in-title" tabindex="-1">Connexion</h2>
+        <p id="login-notice" class="notice" role="status" hidden></p>
+        <form id="login-form" method="post">
+          <div class="field">
+            <label for="company-code">Code entreprise</label>
+            <input id="company-code" name="companyCode" placeholder="Ex. gcfi" autocapitalize="none" spellcheck="false" required maxlength="63" pattern="[A-Za-z0-9][A-Za-z0-9\-]{0,62}">
+          </div>
+          <div class="field">
+            <label for="login-email">Adresse e-mail</label>
+            <input id="login-email" name="email" type="email" maxlength="254" autocomplete="username" required>
+          </div>
+          <div class="field">
+            <label for="login-password">Mot de passe</label>
+            <input id="login-password" name="password" type="password" maxlength="72" autocomplete="current-password" required>
+          </div>
+          <p id="login-error" class="error" role="alert" hidden></p>
+          <button class="button primary" type="submit">Se connecter</button>
+        </form>
+      </section>
+
+      <section id="registration" class="card" aria-labelledby="registration-title" hidden>
+        <h2 id="registration-title" tabindex="-1">Créer mon compte</h2>
+        <p class="description">Votre adresse e-mail et votre rôle sont définis par l’invitation.</p>
+        <form id="registration-form" method="post">
+          <div class="field">
+            <label for="registration-name">Nom affiché</label>
+            <input id="registration-name" name="name" maxlength="120" autocomplete="name" required>
+          </div>
+          <div class="field">
+            <label for="registration-password">Mot de passe</label>
+            <input id="registration-password" name="password" type="password" minlength="15" maxlength="72" autocomplete="new-password" aria-describedby="password-help" required>
+            <p id="password-help" class="help">Au moins 15 caractères et au plus 72 octets UTF-8.</p>
+          </div>
+          <div class="field">
+            <label for="registration-confirmation">Confirmer le mot de passe</label>
+            <input id="registration-confirmation" name="confirmation" type="password" maxlength="72" autocomplete="new-password" required>
+          </div>
+          <p id="registration-error" class="error" role="alert" hidden></p>
+          <button class="button primary" type="submit">Créer mon compte</button>
+        </form>
+        <a class="text-link" href="./index.html">Retour au panel</a>
+      </section>
+
+      <section id="account" class="card" aria-labelledby="account-title" hidden>
+        <div class="account-header">
+          <div>
+            <h2 id="account-title" tabindex="-1">Mon compte</h2>
+            <p id="account-name" class="account-name"></p>
+            <p id="account-email" class="description"></p>
+          </div>
+          <span id="account-role" class="role"></span>
+        </div>
+
+        <section id="invitations" class="invitations" aria-labelledby="invitations-title" hidden>
+          <h3 id="invitations-title">Inviter un membre</h3>
+          <form id="invitation-form" method="post">
+            <div class="field">
+              <label for="invitation-email">Adresse e-mail du membre</label>
+              <input id="invitation-email" name="email" type="email" maxlength="254" autocomplete="off" required>
+            </div>
+            <div class="field">
+              <label for="invitation-role">Rôle</label>
+              <select id="invitation-role" name="role" required>
+                <option value="">Choisir un rôle</option>
+                <option value="MANAGER">Gérant</option>
+                <option value="CASHIER">Caissier</option>
+                <option value="RESELLER">Revendeur</option>
+                <option value="OWNER">Propriétaire</option>
+              </select>
+            </div>
+            <p id="invitation-error" class="error" role="alert" hidden></p>
+            <button class="button primary" type="submit">Créer le lien d’invitation</button>
+          </form>
+          <div id="invitation-result" class="invitation-result" hidden>
+            <div class="field">
+              <label for="invitation-link">Lien à transmettre</label>
+              <input id="invitation-link" type="text" readonly>
+            </div>
+            <p id="invitation-expiration" class="help"></p>
+            <p class="help">Communiquez aussi le code entreprise au membre invité.</p>
+            <button id="copy-invitation" class="button secondary" type="button">Copier le lien</button>
+            <p id="copy-status" class="help" role="status" hidden></p>
+          </div>
+        </section>
+
+        <div class="account-footer">
+          <p id="logout-error" class="error" role="alert" hidden></p>
+          <button id="logout" class="button secondary" type="button">Se déconnecter</button>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
