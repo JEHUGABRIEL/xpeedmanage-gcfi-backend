@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
-  <meta name="theme-color" content="#0b101d">
+  <meta name="theme-color" content="#f6f5f3">
   <title>GCFI WiFi Zone</title>
   <link rel="stylesheet" href="./panel.css">
   <script src="./panel.js" defer></script>
 </head>
-<body>
+<body data-view="sign-in">
   <header class="header">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true">G</span>
+      <img class="brand-mark" src="./gcfi-mark.png" width="46" height="46" alt="">
       <div>
         <p class="brand-name">GCFI <span>WiFi Zone</span></p>
         <p class="brand-subtitle">Espace du personnel</p>
@@ -22,17 +22,28 @@
   </header>
 
   <main class="layout">
-    <aside class="intro" aria-labelledby="intro-title">
-      <div class="signal" aria-hidden="true"></div>
-      <h1 id="intro-title">Votre espace<br> WiFi Zone</h1>
-      <p>Connectez-vous avec le code de votre entreprise. Si vous avez reçu une invitation, ouvrez le lien transmis par votre administrateur.</p>
+    <aside class="intro" aria-label="Informations sur le panel">
+      <div class="panel-context">
+        <div class="signal" aria-hidden="true"></div>
+        <h1>Votre espace<br> WiFi Zone</h1>
+      </div>
+      <div class="login-context">
+        <div class="login-art" aria-hidden="true">
+          <img src="./gcfi-mark.png" width="250" height="250" alt="">
+        </div>
+        <div class="invitation-help">
+          <h2>Première connexion ?</h2>
+          <p>Ouvrez le lien d’invitation transmis par votre administrateur pour créer votre compte.</p>
+        </div>
+      </div>
     </aside>
 
     <div class="content">
       <noscript><p class="card">Activez JavaScript dans votre navigateur pour accéder au panel.</p></noscript>
       <p id="loading" class="card" role="status" hidden>Vérification de la session…</p>
       <section id="sign-in" class="card" aria-labelledby="sign-in-title" hidden>
-        <h2 id="sign-in-title" tabindex="-1">Connexion</h2>
+        <h1 id="sign-in-title" tabindex="-1">Connexion</h1>
+        <p class="description">Saisissez le code de votre entreprise et vos identifiants.</p>
         <p id="login-notice" class="notice" role="status" hidden></p>
         <form id="login-form" method="post">
           <div class="field">
