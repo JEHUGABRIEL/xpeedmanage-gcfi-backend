@@ -34,7 +34,48 @@ class PublicAuthService {
         mail.requireConfigured();
         String email = normalize(address);
         UUID challengeId = UUID.randomUUID();
-        String code = signupCode.generate();
+        issueSignup(email, challengeId, signupCode.generate(), companyName.strip(), name.strip(),
+                auth.hashPassword(password));
+        return challengeId;
+    }
+
+    @Transactional
+    public UUID refreshSignup(UUID challengeId, String address) {
+        mail.requireConfigured();
+        SignupDraft signup = db.sql("""
+                SELECT email, otp_hash, company_name, display_name, password_hash
+                FROM auth_signup_links
+                WHERE challenge_id = ? AND used_at IS NULL
+                    AND issued_at > CURRENT_TIMESTAMP - INTERVAL '30 minutes'
+                FOR UPDATE
+                """).param(challengeId).query(SignupDraft.class).optional()
+                .orElseThrow(() -> new AuthFailure(HttpStatus.UNAUTHORIZED,
+                        "Cette demande n’est plus disponible. Recommencez votre inscription."));
+
+        String email = address == null ? signup.email() : normalize(address);
+        if (email.isBlank()) {
+            throw new AuthFailure(HttpStatus.UNPROCESSABLE_ENTITY, "Saisissez une adresse e-mail valide.");
+        }
+        boolean changed = !email.equals(signup.email());
+        UUID nextChallenge = UUID.randomUUID();
+        String code;
+        do {
+            code = signupCode.generate();
+        } while (signupCode.matches(challengeId, code, signup.otpHash()));
+
+        if (!issueSignup(email, nextChallenge, code, signup.companyName(), signup.displayName(), signup.passwordHash())) {
+            throw new AuthFailure(HttpStatus.CONFLICT, changed
+                    ? "Le code n’a pas pu être envoyé à cette adresse. Vérifiez-la ou réessayez plus tard."
+                    : "Patientez une minute entre deux envois de code.");
+        }
+        if (changed) {
+            db.sql("DELETE FROM auth_signup_links WHERE challenge_id = ?").param(challengeId).update();
+        }
+        return nextChallenge;
+    }
+
+    private boolean issueSignup(String email, UUID challengeId, String code, String companyName,
+            String name, String passwordHash) {
         String fingerprint = signupCode.fingerprint(challengeId, code);
         int issued = db.sql("""
                 INSERT INTO auth_signup_links (email, challenge_id, otp_hash, company_name, display_name,
@@ -49,14 +90,13 @@ class PublicAuthService {
                     AND auth_signup_links.issued_at <= CURRENT_TIMESTAMP - INTERVAL '1 minute'
                     AND (auth_signup_links.challenge_id IS NOT NULL
                         OR auth_signup_links.expires_at <= CURRENT_TIMESTAMP)
-                """).params(email, challengeId, fingerprint, companyName.strip(), name.strip(),
-                        auth.hashPassword(password)).update();
+                """).params(email, challengeId, fingerprint, companyName, name, passwordHash).update();
         if (issued != 0) {
             mail.enqueue(email, "Votre code d’inscription GCFI WiFi Zone",
                     "Saisissez ce code dans la fenêtre où vous avez rempli votre inscription. Il est valable dix minutes."
                             + "\n\n" + code);
         }
-        return challengeId;
+        return issued != 0;
     }
 
     @Transactional(noRollbackFor = InvalidSignupCode.class)

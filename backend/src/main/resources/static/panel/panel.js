@@ -329,7 +329,11 @@ signupForm.addEventListener("submit", async (event) => {
       signupChallenge = result.challengeId;
       clearFragment();
       element("signup-offer-summary").textContent = offer + " · 30 jours d’essai gratuit simulé";
-      element("verify-signup-form").reset();
+      verifySignupForm.reset();
+      element("signup-recipient").textContent = email.value.trim().toLowerCase();
+      message("signup-delivery-notice");
+      message("signup-delivery-error");
+      showSignupEmailEdit(false);
       message("verify-signup-error");
       show("verify-signup");
     });
@@ -338,8 +342,82 @@ signupForm.addEventListener("submit", async (event) => {
   }
 });
 
+const verifySignupForm = element("verify-signup-form");
+const verifySignupButton = verifySignupForm.querySelector("button[type=submit]");
+const signupEmailForm = element("signup-email-form");
+const editSignupEmail = element("signup-edit-email");
+const resendSignupCode = element("signup-resend");
+
+function showSignupEmailEdit(editing) {
+  signupEmailForm.hidden = !editing;
+  verifySignupForm.hidden = editing;
+  element("signup-code-help").hidden = editing;
+  element("signup-delivery-actions").hidden = editing;
+}
+
+editSignupEmail.addEventListener("click", () => {
+  message("signup-delivery-notice");
+  message("signup-delivery-error");
+  showSignupEmailEdit(true);
+  signupEmailForm.elements.email.value = element("signup-recipient").textContent;
+  signupEmailForm.elements.email.focus();
+});
+
+element("signup-cancel-edit").addEventListener("click", () => {
+  message("signup-delivery-error");
+  showSignupEmailEdit(false);
+  editSignupEmail.focus();
+});
+
+async function refreshSignupCode(button, email) {
+  if (verifySignupButton.disabled || !signupChallenge) {
+    return;
+  }
+  const challengeId = signupChallenge;
+  const cancel = element("signup-cancel-edit");
+  message("signup-delivery-notice");
+  message("verify-signup-error");
+  verifySignupButton.disabled = true;
+  editSignupEmail.disabled = true;
+  cancel.disabled = true;
+  try {
+    await submit(button, "signup-delivery-error", async () => {
+      const result = await api("/signup/refresh", { method: "POST", body: { challengeId, email } });
+      if (signupChallenge !== challengeId) {
+        return;
+      }
+      signupChallenge = result.challengeId;
+      if (email !== undefined) {
+        element("signup-recipient").textContent = email.trim().toLowerCase();
+      }
+      verifySignupForm.reset();
+      showSignupEmailEdit(false);
+      message("signup-delivery-notice", "Nouveau code demandé. Saisissez le dernier code reçu.");
+      element("signup-code").focus();
+    });
+  } finally {
+    verifySignupButton.disabled = false;
+    editSignupEmail.disabled = false;
+    cancel.disabled = false;
+  }
+}
+
+resendSignupCode.addEventListener("click", () => void refreshSignupCode(resendSignupCode));
+signupEmailForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  void refreshSignupCode(signupEmailForm.querySelector("button[type=submit]"), signupEmailForm.elements.email.value);
+});
+
 bindAction("verify-signup", async (form, { code }) => {
-  const result = await api("/signup/verify", { method: "POST", body: { challengeId: signupChallenge, code } });
+  resendSignupCode.disabled = true;
+  editSignupEmail.disabled = true;
+  let result;
+  try {
+    result = await api("/signup/verify", { method: "POST", body: { challengeId: signupChallenge, code } });
+  } finally {
+    resendSignupCode.disabled = false;
+    editSignupEmail.disabled = false;
+  }
   signupChallenge = null;
   form.reset();
   const url = new URL("./dashboard.html", window.location.href);

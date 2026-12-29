@@ -4,6 +4,7 @@ import java.net.URI;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
@@ -211,12 +212,61 @@ class AuthIT {
         assertThat(login(company, email, newPassword).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
+    @Test
+    void changesSignupRecipientAndReissuesTheCodeWithoutLosingTheDraft() throws Exception {
+        String original = "original-otp@example.test";
+        String corrected = "corrected-otp@example.test";
+        var start = post("/signup", Map.of("email", original, "companyName", "Entreprise corrigée",
+                "name", "Propriétaire", "password", PASSWORD), null, true);
+        assertThat(start.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String challenge = start.getBody().path("challengeId").asText();
+        String firstCode = signupCodeIn(emailText(original, "Votre code"));
+
+        assertThat(post("/signup/refresh", Map.of("challengeId", challenge), null, true).getStatusCode())
+                .isEqualTo(HttpStatus.CONFLICT);
+        var change = post("/signup/refresh", Map.of("challengeId", challenge, "email", corrected), null, true);
+        assertThat(change.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String correctedChallenge = change.getBody().path("challengeId").asText();
+        String correctedCode = signupCodeIn(emailText(corrected, "Votre code"));
+        assertThat(correctedCode).isNotEqualTo(firstCode);
+        assertThat(post("/signup/verify", Map.of("challengeId", challenge, "code", firstCode), null, true)
+                .getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+
+        jdbc.update("""
+                UPDATE auth_signup_links SET issued_at = CURRENT_TIMESTAMP - INTERVAL '11 minutes',
+                    expires_at = CURRENT_TIMESTAMP - INTERVAL '1 minute'
+                WHERE email = ?
+                """, corrected);
+        var resend = post("/signup/refresh", Map.of("challengeId", correctedChallenge), null, true);
+        assertThat(resend.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String nextChallenge = resend.getBody().path("challengeId").asText();
+        String nextCode = signupCodeIn(emailText(corrected, "Votre code", text -> !signupCodeIn(text).equals(correctedCode)));
+        assertThat(post("/signup/verify", Map.of("challengeId", nextChallenge, "code", correctedCode), null, true)
+                .getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        var completed = post("/signup/verify", Map.of("challengeId", nextChallenge, "code", nextCode), null, true);
+        assertThat(completed.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        String company = completed.getBody().path("companyCode").asText();
+        assertThat(login(company, corrected, PASSWORD).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(jdbc.queryForObject("SELECT name FROM companies WHERE code = ?", String.class, company))
+                .isEqualTo("Entreprise corrigée");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM accounts WHERE email = ?", Long.class, original)).isZero();
+    }
+
+    private static String signupCodeIn(String text) {
+        return text.lines().filter(line -> line.matches("[0-9]{6}")).findFirst().orElseThrow();
+    }
+
     private URI emailLink(String email, String subjectStart) throws InterruptedException {
         return emailText(email, subjectStart).lines().filter(line -> line.startsWith("https://"))
                 .findFirst().map(URI::create).orElseThrow();
     }
 
     private String emailText(String email, String subjectStart) throws InterruptedException {
+        return emailText(email, subjectStart, text -> true);
+    }
+
+    private String emailText(String email, String subjectStart, Predicate<String> matches)
+            throws InterruptedException {
         String server = "http://" + mail.getHost() + ":" + mail.getMappedPort(8025);
         for (int attempt = 0; attempt < 60; attempt++) {
             JsonNode inbox = http.getForObject(server + "/api/v1/messages", JsonNode.class);
@@ -225,7 +275,10 @@ class AuthIT {
                         && message.path("To").path(0).path("Address").asText().equals(email)) {
                     JsonNode content = http.getForObject(server + "/api/v1/message/" + message.path("ID").asText(),
                             JsonNode.class);
-                    return content.path("Text").asText();
+                    String text = content.path("Text").asText();
+                    if (matches.test(text)) {
+                        return text;
+                    }
                 }
             }
             Thread.sleep(100);

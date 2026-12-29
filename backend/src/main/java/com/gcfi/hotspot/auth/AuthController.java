@@ -71,6 +71,16 @@ class AuthController {
         return noCache(HttpStatus.OK).body(Map.of("challengeId", challenge));
     }
 
+    @PostMapping(path = "/signup/refresh", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<Map<String, UUID>> refreshSignup(
+            @RequestHeader(name = REQUEST_HEADER, required = false) String marker,
+            @Valid @RequestBody RefreshSignupRequest input, HttpServletRequest request) {
+        requireRequestMarker(marker);
+        limitMail("signup", request);
+        UUID challenge = publicAuth.refreshSignup(input.challengeId(), input.email());
+        return noCache(HttpStatus.OK).body(Map.of("challengeId", challenge));
+    }
+
     @PostMapping(path = "/signup/verify", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<Map<String, String>> verifySignup(
             @RequestHeader(name = REQUEST_HEADER, required = false) String marker,
@@ -200,6 +210,7 @@ class AuthController {
     record SignupRequest(@NotBlank @Email @Size(max = 254) String email,
             @NotBlank @Size(max = 160) String companyName, @NotBlank @Size(max = 120) String name,
             @NotNull @Size(max = 72) String password) {}
+    record RefreshSignupRequest(@NotNull UUID challengeId, @Email @Size(max = 254) String email) {}
     record VerifySignupRequest(@NotNull UUID challengeId, @NotBlank @Pattern(regexp = "[0-9]{6}") String code) {}
     record CompleteSignupRequest(@NotBlank @Size(max = 43) String token,
             @NotBlank @Size(max = 160) String companyName, @NotBlank @Size(max = 120) String name,

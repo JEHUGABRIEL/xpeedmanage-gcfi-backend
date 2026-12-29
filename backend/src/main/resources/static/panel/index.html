@@ -140,6 +140,10 @@
               <label for="public-signup-company">Nom de l’entreprise</label>
               <input id="public-signup-company" name="companyName" pattern=".*\S.*" maxlength="160" autocomplete="organization" required>
             </div>
+            <div class="field">
+              <label for="public-signup-name">Nom affiché</label>
+              <input id="public-signup-name" name="name" pattern=".*\S.*" maxlength="120" autocomplete="name" required>
+            </div>
           </fieldset>
           <fieldset class="signup-step" data-signup-step hidden disabled>
             <legend class="visually-hidden">Compte</legend>
@@ -147,10 +151,6 @@
             <div class="field">
               <label for="public-signup-email">Adresse e-mail</label>
               <input id="public-signup-email" name="email" type="email" autocomplete="email" maxlength="254" required>
-            </div>
-            <div class="field">
-              <label for="public-signup-name">Nom affiché</label>
-              <input id="public-signup-name" name="name" pattern=".*\S.*" maxlength="120" autocomplete="name" required>
             </div>
             <div class="field">
               <label for="public-signup-password">Mot de passe</label>
@@ -209,7 +209,10 @@
         <h2 id="verify-signup-title" tabindex="-1">Vérifiez votre adresse e-mail</h2>
         <p class="signup-step-number">Étape 4 sur 4 · Vérification</p>
         <p id="signup-offer-summary" class="trial-summary"></p>
-        <p class="description">Saisissez le code à six chiffres reçu par e-mail. Il est valable dix minutes.</p>
+        <p class="description">Adresse de réception <strong id="signup-recipient"></strong></p>
+        <p id="signup-delivery-notice" class="notice" role="status" hidden></p>
+        <p id="signup-delivery-error" class="error" role="alert" hidden></p>
+        <p id="signup-code-help" class="description">Saisissez le code à six chiffres. Il est valable dix minutes.</p>
         <form id="verify-signup-form" method="post">
           <div class="field">
             <label for="signup-code">Code de vérification</label>
@@ -218,6 +221,20 @@
           </div>
           <p id="verify-signup-error" class="error" role="alert" hidden></p>
           <button class="button primary" type="submit">Valider et ouvrir mon espace</button>
+        </form>
+        <div id="signup-delivery-actions" class="signup-delivery-actions">
+          <button id="signup-edit-email" class="signup-link-button" type="button">Modifier l’adresse e-mail</button>
+          <button id="signup-resend" class="signup-link-button" type="button">Renvoyer le code</button>
+        </div>
+        <form id="signup-email-form" method="post" hidden>
+          <div class="field">
+            <label for="signup-new-email">Nouvelle adresse e-mail</label>
+            <input id="signup-new-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+          </div>
+          <div class="signup-actions">
+            <button id="signup-cancel-edit" class="button signup-back" type="button">Annuler</button>
+            <button class="button primary" type="submit">Envoyer le code</button>
+          </div>
         </form>
         <a class="text-link" href="#inscription">Recommencer mon inscription</a>
       </section>
