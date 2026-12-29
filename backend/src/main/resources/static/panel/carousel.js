@@ -14,6 +14,8 @@
   let playing = !reducedMotion.matches;
   let hovering = false;
   let timer;
+  let signIn = document.body.dataset.view === "sign-in";
+  let signInDeadline;
 
   function showPhoto(next, announce) {
     photos[index].hidden = true;
@@ -27,12 +29,22 @@
 
   function schedule() {
     clearTimeout(timer);
-    if (playing && visible && !hovering && !document.hidden) {
-      timer = setTimeout(() => {
+    if (!playing || !visible || hovering || document.hidden) {
+      return;
+    }
+    const delay = signIn ? 2100 : 5500;
+    if (signIn) {
+      signInDeadline ??= performance.now() + 4600;
+      if (index === photos.length - 1 || performance.now() + delay >= signInDeadline) {
+        return;
+      }
+    }
+    timer = setTimeout(() => {
+      if (!signIn || performance.now() < signInDeadline) {
         showPhoto(index + 1, false);
         schedule();
-      }, 5500);
-    }
+      }
+    }, delay);
   }
 
   function setPlaying(value) {
@@ -63,6 +75,19 @@
     hovering = false;
     schedule();
   });
+
+  new MutationObserver(() => {
+    const next = document.body.dataset.view === "sign-in";
+    if (next === signIn) {
+      return;
+    }
+    signIn = next;
+    signInDeadline = undefined;
+    if (signIn) {
+      showPhoto(0, false);
+    }
+    schedule();
+  }).observe(document.body, { attributes: true, attributeFilter: ["data-view"] });
 
   document.addEventListener("visibilitychange", schedule);
   reducedMotion.addEventListener("change", (event) => {

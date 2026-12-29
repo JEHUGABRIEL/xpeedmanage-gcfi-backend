@@ -529,3 +529,5 @@ body[data-mode="auth"] .theme-toggle {
   body[data-mode="auth"] .content { padding: 16px 22px 22px; border-left: 0; }
   body[data-mode="auth"] .theme-toggle { width: 36px; height: 36px; }
 }
+
+body[data-view="sign-in"] .carousel-controls { display: none; }
