@@ -95,9 +95,14 @@ class AuthIT {
         try (var callers = Executors.newVirtualThreadPerTaskExecutor()) {
             var first = callers.submit(() -> post("/register", registration, null, true));
             var second = callers.submit(() -> post("/register", registration, null, true));
-            assertThat(java.util.List.of(first.get(20, TimeUnit.SECONDS).getStatusCode(),
-                    second.get(20, TimeUnit.SECONDS).getStatusCode()))
+            var firstAttempt = first.get(20, TimeUnit.SECONDS);
+            var secondAttempt = second.get(20, TimeUnit.SECONDS);
+            assertThat(java.util.List.of(firstAttempt.getStatusCode(), secondAttempt.getStatusCode()))
                     .containsExactlyInAnyOrder(HttpStatus.CREATED, HttpStatus.UNAUTHORIZED);
+            var registered = firstAttempt.getStatusCode().equals(HttpStatus.CREATED) ? firstAttempt : secondAttempt;
+            assertThat(registered.getBody().path("companyCode").asText()).isEqualTo("gcfi");
+            assertThat(registered.getBody().path("email").asText()).isEqualTo("cashier@example.test");
+            assertThat(getSession(activationSessionCookie(registered)).getBody().path("role").asText()).isEqualTo("CASHIER");
         }
         assertThat(login("other", "cashier@example.test", PASSWORD).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
@@ -204,7 +209,14 @@ class AuthIT {
         assertThat(reset.getQuery()).isEqualTo("entreprise=" + company);
         String newPassword = "new-test-fixture-long-password";
         var change = Map.of("token", reset.getFragment().substring("reset=".length()), "password", newPassword);
-        assertThat(post("/password/reset", change, null, true).getStatusCode()).isEqualTo(HttpStatus.OK);
+        var resetComplete = post("/password/reset", change, null, true);
+        assertThat(resetComplete.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(resetComplete.getBody().path("companyCode").asText()).isEqualTo(company);
+        String resetCookie = activationSessionCookie(resetComplete);
+        assertThat(http.exchange("/api/v1/auth/session?companyCode=" + company, HttpMethod.GET,
+                new HttpEntity<>(sessionHeaders(resetCookie)), JsonNode.class).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(http.exchange("/api/v1/auth/session?companyCode=gcfi", HttpMethod.GET,
+                new HttpEntity<>(sessionHeaders(resetCookie)), JsonNode.class).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(post("/password/reset", change, null, true).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(getSession(browserCookie).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(getSession(persistentCookie).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
@@ -252,6 +264,29 @@ class AuthIT {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM accounts WHERE email = ?", Long.class, original)).isZero();
     }
 
+    @Test
+    void opensAWorkspaceSessionWhenAnExistingSignupLinkIsActivated() {
+        String email = "ancien-lien@example.test";
+        String token = "z".repeat(43);
+        jdbc.update("""
+                INSERT INTO auth_signup_links (email, token_hash, expires_at)
+                VALUES (?, ?, CURRENT_TIMESTAMP + INTERVAL '10 minutes')
+                """, email, AuthService.digest(token));
+        var registration = Map.of("token", token, "companyName", "Ancien espace", "name", "Propriétaire",
+                "password", PASSWORD);
+
+        var activated = post("/signup/complete", registration, null, true);
+        assertThat(activated.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        var company = activated.getBody().path("companyCode").asText();
+        assertThat(company).startsWith("espace-");
+        var cookie = activationSessionCookie(activated);
+        assertThat(http.exchange("/api/v1/auth/session?companyCode=" + company, HttpMethod.GET,
+                new HttpEntity<>(sessionHeaders(cookie)), JsonNode.class).getBody().path("email").asText())
+                .isEqualTo(email);
+        assertThat(post("/signup/complete", registration, null, true).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
     private static String signupCodeIn(String text) {
         return text.lines().filter(line -> line.matches("[0-9]{6}")).findFirst().orElseThrow();
     }
@@ -294,6 +329,13 @@ class AuthIT {
 
     private ResponseEntity<JsonNode> login(String companyCode, String email, String password) {
         return post("/login", Map.of("companyCode", companyCode, "email", email, "password", password), null, true);
+    }
+
+    private static String activationSessionCookie(ResponseEntity<JsonNode> response) {
+        String cookie = response.getHeaders().getFirst(HttpHeaders.SET_COOKIE);
+        assertThat(cookie).startsWith("__Host-gcfi_session=").contains("Secure", "HttpOnly", "SameSite=Strict")
+                .doesNotContain("Max-Age=");
+        return cookie.substring(0, cookie.indexOf(';'));
     }
 
     private static String sessionCookie(ResponseEntity<JsonNode> response) {

@@ -98,12 +98,13 @@ class AuthService {
     }
 
     @Transactional
-    public AccountView register(String token, String name, String password) {
+    public WorkspaceSession register(String token, String name, String password) {
         validatePassword(password);
         var invitation = db.sql("""
-                SELECT id, company_id, email, role FROM auth_invitations
-                WHERE token_hash = ? AND used_at IS NULL AND expires_at > CURRENT_TIMESTAMP
-                FOR UPDATE
+                SELECT i.id, i.company_id, i.email, i.role, c.code AS company_code
+                FROM auth_invitations i JOIN companies c ON c.id = i.company_id
+                WHERE i.token_hash = ? AND i.used_at IS NULL AND i.expires_at > CURRENT_TIMESTAMP
+                FOR UPDATE OF i
                 """).param(validTokenDigest(token, "L’invitation est invalide ou expirée."))
                 .query(Invitation.class).optional().orElseThrow(AuthService::invalidInvitation);
 
@@ -112,7 +113,7 @@ class AuthService {
         db.sql("UPDATE auth_invitations SET used_at = CURRENT_TIMESTAMP WHERE company_id = ? AND id = ?")
                 .params(invitation.companyId(), invitation.id()).update();
         audit(invitation.companyId(), account.id(), "ACCOUNT_REGISTERED", account.id());
-        return account;
+        return new WorkspaceSession(invitation.companyCode(), startSession(account));
     }
 
     @Transactional(noRollbackFor = BadLogin.class)
@@ -290,13 +291,14 @@ class AuthService {
     record AccountView(UUID id, UUID companyId, String email, String displayName, Role role) {}
     record InvitationLink(String link, OffsetDateTime expiresAt) {}
     record Login(AccountView account, String token, OffsetDateTime expiresAt) {}
+    record WorkspaceSession(String companyCode, Login login) {}
 
     private record BootstrapInput(
             @NotBlank @Pattern(regexp = "[a-z0-9][a-z0-9-]{0,62}") String companyCode,
             @NotBlank @Size(max = 160) String companyName,
             @NotBlank @Email @Size(max = 254) String email,
             @NotBlank @Size(max = 120) String name) {}
-    private record Invitation(UUID id, UUID companyId, String email, Role role) {}
+    private record Invitation(UUID id, UUID companyId, String email, Role role, String companyCode) {}
     private record LoginAccount(UUID id, UUID companyId, String email, String displayName, Role role, boolean active,
                                 String passwordHash, int failedAttempts, OffsetDateTime lockedUntil) {}
     private record SessionAccount(UUID id, UUID companyId, UUID accountId, String email, String displayName,

@@ -5,7 +5,7 @@
   const status = document.getElementById("dashboard-status");
   const logout = document.getElementById("dashboard-logout");
   const errorMessage = document.getElementById("dashboard-error");
-  const accountUrl = new URL("./index.html", window.location.href);
+  const loginUrl = new URL("./index.html", window.location.href);
 
   async function openDashboard() {
     dashboard.hidden = true;
@@ -13,8 +13,10 @@
     status.hidden = false;
     try {
       const companyCode = await panelCompany();
-      accountUrl.searchParams.set("entreprise", companyCode);
+      loginUrl.searchParams.set("entreprise", companyCode);
       const account = await api("/session?companyCode=" + encodeURIComponent(companyCode));
+      const accountUrl = new URL(loginUrl);
+      accountUrl.searchParams.set("vue", "compte");
       const name = account.displayName.trim();
       const initials = name.split(/\s+/).slice(0, 2).map((part) => [...part][0]).join("");
       const avatar = document.getElementById("dashboard-avatar");
@@ -39,7 +41,7 @@
       }
     } catch (error) {
       if (error.status === 401 || error.status === 403) {
-        window.location.replace(accountUrl);
+        window.location.replace(loginUrl);
         return;
       }
       status.textContent = "Impossible de vérifier la session. Rechargez la page pour réessayer.";
@@ -59,7 +61,7 @@
         return;
       }
     }
-    window.location.replace(accountUrl);
+    window.location.replace(loginUrl);
   });
 
   window.addEventListener("pageshow", (event) => {

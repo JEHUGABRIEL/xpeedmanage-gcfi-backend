@@ -7,7 +7,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.gcfi.hotspot.auth.AuthService.AccountView;
 import com.gcfi.hotspot.auth.AuthService.AuthFailure;
+import com.gcfi.hotspot.auth.AuthService.Role;
+import com.gcfi.hotspot.auth.AuthService.WorkspaceSession;
 
 import static com.gcfi.hotspot.auth.AuthService.digest;
 import static com.gcfi.hotspot.auth.AuthService.normalize;
@@ -100,7 +103,7 @@ class PublicAuthService {
     }
 
     @Transactional(noRollbackFor = InvalidSignupCode.class)
-    public ActivatedSignup verifySignup(UUID challengeId, String code) {
+    public WorkspaceSession verifySignup(UUID challengeId, String code) {
         mail.requireConfigured();
         SignupDraft signup = db.sql("""
                 SELECT email, otp_hash, company_name, display_name, password_hash
@@ -121,11 +124,11 @@ class PublicAuthService {
                     otp_hash = NULL, company_name = NULL, display_name = NULL, password_hash = NULL
                 WHERE challenge_id = ?
                 """).params(workspace.owner().companyId(), challengeId).update();
-        return new ActivatedSignup(workspace.code(), auth.startSession(workspace.owner()));
+        return new WorkspaceSession(workspace.code(), auth.startSession(workspace.owner()));
     }
 
     @Transactional
-    public String finishSignup(String token, String companyName, String name, String password) {
+    public WorkspaceSession finishSignup(String token, String companyName, String name, String password) {
         mail.requireConfigured();
         String email = db.sql("""
                 SELECT email FROM auth_signup_links
@@ -137,7 +140,7 @@ class PublicAuthService {
         var workspace = createWorkspace(email, companyName, name, auth.hashPassword(password));
         db.sql("UPDATE auth_signup_links SET used_at = CURRENT_TIMESTAMP, company_id = ? WHERE email = ?")
                 .params(workspace.owner().companyId(), email).update();
-        return workspace.code();
+        return new WorkspaceSession(workspace.code(), auth.startSession(workspace.owner()));
     }
 
     private Workspace createWorkspace(String email, String companyName, String name, String passwordHash) {
@@ -178,32 +181,33 @@ class PublicAuthService {
     }
 
     @Transactional
-    public void resetPassword(String token, String password) {
+    public WorkspaceSession resetPassword(String token, String password) {
         var account = db.sql("""
                 UPDATE auth_reset_links SET used_at = CURRENT_TIMESTAMP
                 WHERE token_hash = ? AND used_at IS NULL AND expires_at > CURRENT_TIMESTAMP
                 RETURNING company_id, account_id
                 """).param(validTokenDigest(token, INVALID_LINK)).query(AccountKey.class)
                 .optional().orElseThrow(PublicAuthService::invalidLink);
-        int changed = db.sql("""
-                UPDATE accounts SET password_hash = ?, failed_attempts = 0, locked_until = NULL
-                WHERE company_id = ? AND id = ? AND active
-                """).params(auth.hashPassword(password), account.companyId(), account.accountId()).update();
-        if (changed != 1) {
-            throw invalidLink();
-        }
+        var changed = db.sql("""
+                UPDATE accounts a SET password_hash = ?, failed_attempts = 0, locked_until = NULL
+                FROM companies c
+                WHERE c.id = a.company_id AND a.company_id = ? AND a.id = ? AND a.active
+                RETURNING a.id, a.company_id, a.email, a.display_name, a.role, c.code AS company_code
+                """).params(auth.hashPassword(password), account.companyId(), account.accountId())
+                .query(ResetAccount.class).optional().orElseThrow(PublicAuthService::invalidLink);
         db.sql("""
                 UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP
                 WHERE company_id = ? AND account_id = ? AND revoked_at IS NULL
                 """).params(account.companyId(), account.accountId()).update();
         auth.audit(account.companyId(), account.accountId(), "PASSWORD_RESET", account.accountId());
+        var view = new AccountView(changed.id(), changed.companyId(), changed.email(), changed.displayName(), changed.role());
+        return new WorkspaceSession(changed.companyCode(), auth.startSession(view));
     }
 
     private static AuthFailure invalidLink() {
         return new AuthFailure(HttpStatus.UNAUTHORIZED, INVALID_LINK);
     }
 
-    record ActivatedSignup(String companyCode, AuthService.Login login) {}
     private record Workspace(String code, AuthService.AccountView owner) {}
     private record SignupDraft(String email, String otpHash, String companyName, String displayName, String passwordHash) {}
 
@@ -214,4 +218,5 @@ class PublicAuthService {
     }
 
     private record AccountKey(UUID companyId, UUID accountId) {}
+    private record ResetAccount(UUID id, UUID companyId, String email, String displayName, Role role, String companyCode) {}
 }

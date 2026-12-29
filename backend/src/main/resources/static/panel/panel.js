@@ -61,8 +61,18 @@ function showLogin(notice = "", email = "", focus = true) {
   show("sign-in", focus);
 }
 
+function dashboardUrl(companyCode) {
+  const url = new URL("./dashboard.html", window.location.href);
+  url.searchParams.set("entreprise", companyCode);
+  return url;
+}
+
+function openDashboard(companyCode) {
+  window.location.replace(dashboardUrl(companyCode));
+}
+
 function showAccount(user, companyCode) {
-  element("dashboard-link").href = "./dashboard.html?entreprise=" + encodeURIComponent(companyCode);
+  element("dashboard-link").href = dashboardUrl(companyCode);
   element("account-name").textContent = user.displayName;
   element("account-email").textContent = user.email;
   element("account-role").textContent = roleLabels[user.role] || user.role;
@@ -173,11 +183,9 @@ element("login-form").addEventListener("submit", (event) => {
   void submit(form.querySelector("button[type=submit]"), "login-error", async () => {
     const companyCode = await panelCompany();
     const rememberMe = form.elements.rememberMe.checked;
-    const session = await api("/login", { method: "POST", body: { ...payload, companyCode, rememberMe } });
-    clearFragment();
+    await api("/login", { method: "POST", body: { ...payload, companyCode, rememberMe } });
     form.elements.password.value = "";
-    message("login-notice");
-    showAccount(session.account, companyCode);
+    openDashboard(companyCode);
   });
 });
 
@@ -202,7 +210,8 @@ element("registration-form").addEventListener("submit", (event) => {
       throw new ApiError(401, "Ouvrez le lien d’invitation transmis par votre administrateur.");
     }
     const user = await api("/register", { method: "POST", body: { token, name, password } });
-    showLogin("Votre compte a été créé. Connectez-vous avec votre adresse e-mail et votre mot de passe.", user.email);
+    form.reset();
+    openDashboard(user.companyCode);
   });
 });
 
@@ -420,9 +429,7 @@ bindAction("verify-signup", async (form, { code }) => {
   }
   signupChallenge = null;
   form.reset();
-  const url = new URL("./dashboard.html", window.location.href);
-  url.searchParams.set("entreprise", result.companyCode);
-  window.location.replace(url.pathname + url.search);
+  openDashboard(result.companyCode);
 });
 
 bindAction("forgot-password", async (form, data) => {
@@ -436,16 +443,13 @@ bindAction("complete-signup", async (form, { name, companyName, password }) => {
   const result = await api("/signup/complete", { method: "POST",
     body: { token: linkToken, name, companyName, password } });
   form.reset();
-  const url = new URL(window.location.href);
-  url.searchParams.set("entreprise", result.companyCode);
-  history.replaceState(null, "", url.pathname + url.search);
-  showLogin("Votre espace a été créé. Connectez-vous avec votre adresse e-mail et votre mot de passe.");
+  openDashboard(result.companyCode);
 });
 
 bindAction("reset-password", async (form, { password }) => {
   const result = await api("/password/reset", { method: "POST", body: { token: linkToken, password } });
   form.reset();
-  showLogin(result.message);
+  openDashboard(result.companyCode);
 });
 
 window.addEventListener("hashchange", openAuthRoute);
@@ -460,7 +464,11 @@ async function start() {
     const companyCode = await panelCompany();
     const account = await api("/session?companyCode=" + encodeURIComponent(companyCode));
     if (waiting()) {
-      showAccount(account, companyCode);
+      if (new URLSearchParams(window.location.search).get("vue") === "compte") {
+        showAccount(account, companyCode);
+      } else {
+        openDashboard(companyCode);
+      }
     }
   } catch (error) {
     if (waiting()) {

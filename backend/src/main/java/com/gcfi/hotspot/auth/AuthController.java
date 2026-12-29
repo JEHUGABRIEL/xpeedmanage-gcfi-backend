@@ -97,8 +97,10 @@ class AuthController {
             @RequestHeader(name = REQUEST_HEADER, required = false) String marker,
             @Valid @RequestBody CompleteSignupRequest input) {
         requireRequestMarker(marker);
-        String companyCode = publicAuth.finishSignup(input.token(), input.companyName(), input.name(), input.password());
-        return noCache(HttpStatus.CREATED).body(Map.of("companyCode", companyCode));
+        var signup = publicAuth.finishSignup(input.token(), input.companyName(), input.name(), input.password());
+        return noCache(HttpStatus.CREATED)
+                .header(HttpHeaders.SET_COOKIE, cookie(signup.login().token(), Duration.ofSeconds(-1)))
+                .body(Map.of("companyCode", signup.companyCode()));
     }
 
     @PostMapping(path = "/password/forgot", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -116,8 +118,10 @@ class AuthController {
             @RequestHeader(name = REQUEST_HEADER, required = false) String marker,
             @Valid @RequestBody ResetPasswordRequest input) {
         requireRequestMarker(marker);
-        publicAuth.resetPassword(input.token(), input.password());
-        return noCache(HttpStatus.OK).body(Map.of("message", "Votre mot de passe a été modifié."));
+        var session = publicAuth.resetPassword(input.token(), input.password());
+        return noCache(HttpStatus.OK)
+                .header(HttpHeaders.SET_COOKIE, cookie(session.login().token(), Duration.ofSeconds(-1)))
+                .body(Map.of("message", "Votre mot de passe a été modifié.", "companyCode", session.companyCode()));
     }
 
     private void limitMail(String action, HttpServletRequest request) {
@@ -137,11 +141,16 @@ class AuthController {
     }
 
     @PostMapping(path = "/register", consumes = MediaType.APPLICATION_JSON_VALUE)
-    ResponseEntity<AccountView> register(
+    ResponseEntity<RegistrationView> register(
             @RequestHeader(name = REQUEST_HEADER, required = false) String requestMarker,
             @Valid @RequestBody RegisterRequest request) {
         requireRequestMarker(requestMarker);
-        return noCache(HttpStatus.CREATED).body(auth.register(request.token(), request.name(), request.password()));
+        var registration = auth.register(request.token(), request.name(), request.password());
+        var account = registration.login().account();
+        return noCache(HttpStatus.CREATED)
+                .header(HttpHeaders.SET_COOKIE, cookie(registration.login().token(), Duration.ofSeconds(-1)))
+                .body(new RegistrationView(account.id(), account.companyId(), account.email(), account.displayName(),
+                        account.role(), registration.companyCode()));
     }
 
     @PostMapping(path = "/login", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -218,5 +227,6 @@ class AuthController {
     record ForgotPasswordRequest(@NotBlank @Pattern(regexp = "[A-Za-z0-9][A-Za-z0-9-]{0,62}") String companyCode,
             @NotBlank @Email @Size(max = 254) String email) {}
     record ResetPasswordRequest(@NotBlank @Size(max = 43) String token, @NotNull @Size(max = 72) String password) {}
+    record RegistrationView(UUID id, UUID companyId, String email, String displayName, Role role, String companyCode) {}
     record SessionView(AccountView account, OffsetDateTime expiresAt) {}
 }
