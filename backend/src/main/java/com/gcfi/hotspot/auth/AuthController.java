@@ -3,6 +3,7 @@ package com.gcfi.hotspot.auth;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import com.github.benmanes.caffeine.cache.Cache;
@@ -49,8 +50,6 @@ class AuthController {
     private static final String REQUEST_HEADER = "X-GCFI-Request";
     private final AuthService auth;
 
-    private static final Map<String, String> SIGNUP_MESSAGE =
-            Map.of("message", "Si l’inscription est disponible, un lien est envoyé à cette adresse.");
     private static final Map<String, String> RESET_MESSAGE =
             Map.of("message", "Si un compte actif correspond, un lien est envoyé à cette adresse.");
     private final PublicAuthService publicAuth;
@@ -63,13 +62,24 @@ class AuthController {
     }
 
     @PostMapping(path = "/signup", consumes = MediaType.APPLICATION_JSON_VALUE)
-    ResponseEntity<Map<String, String>> signup(
+    ResponseEntity<Map<String, UUID>> signup(
             @RequestHeader(name = REQUEST_HEADER, required = false) String marker,
             @Valid @RequestBody SignupRequest input, HttpServletRequest request) {
         requireRequestMarker(marker);
         limitMail("signup", request);
-        publicAuth.requestSignup(input.email());
-        return noCache(HttpStatus.OK).body(SIGNUP_MESSAGE);
+        UUID challenge = publicAuth.requestSignup(input.email(), input.companyName(), input.name(), input.password());
+        return noCache(HttpStatus.OK).body(Map.of("challengeId", challenge));
+    }
+
+    @PostMapping(path = "/signup/verify", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<Map<String, String>> verifySignup(
+            @RequestHeader(name = REQUEST_HEADER, required = false) String marker,
+            @Valid @RequestBody VerifySignupRequest input) {
+        requireRequestMarker(marker);
+        var signup = publicAuth.verifySignup(input.challengeId(), input.code());
+        return noCache(HttpStatus.CREATED)
+                .header(HttpHeaders.SET_COOKIE, cookie(signup.login().token(), Duration.ofSeconds(-1)))
+                .body(Map.of("companyCode", signup.companyCode()));
     }
 
     @PostMapping(path = "/signup/complete", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -187,7 +197,10 @@ class AuthController {
     record LoginRequest(@NotBlank @Pattern(regexp = "[A-Za-z0-9][A-Za-z0-9-]{0,62}") String companyCode,
                         @NotBlank @Email @Size(max = 254) String email, @NotNull @Size(max = 72) String password,
                         Boolean rememberMe) {}
-    record SignupRequest(@NotBlank @Email @Size(max = 254) String email) {}
+    record SignupRequest(@NotBlank @Email @Size(max = 254) String email,
+            @NotBlank @Size(max = 160) String companyName, @NotBlank @Size(max = 120) String name,
+            @NotNull @Size(max = 72) String password) {}
+    record VerifySignupRequest(@NotNull UUID challengeId, @NotBlank @Pattern(regexp = "[0-9]{6}") String code) {}
     record CompleteSignupRequest(@NotBlank @Size(max = 43) String token,
             @NotBlank @Size(max = 160) String companyName, @NotBlank @Size(max = 120) String name,
             @NotNull @Size(max = 72) String password) {}

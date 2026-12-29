@@ -20,31 +20,68 @@ class PublicAuthService {
     private final JdbcClient db;
     private final AuthService auth;
     private final AuthMail mail;
+    private final SignupCode signupCode;
 
-    PublicAuthService(JdbcClient db, AuthService auth, AuthMail mail) {
+    PublicAuthService(JdbcClient db, AuthService auth, AuthMail mail, SignupCode signupCode) {
         this.db = db;
         this.auth = auth;
         this.mail = mail;
+        this.signupCode = signupCode;
     }
 
     @Transactional
-    public void requestSignup(String address) {
+    public UUID requestSignup(String address, String companyName, String name, String password) {
         mail.requireConfigured();
         String email = normalize(address);
-        String token = auth.newToken();
+        UUID challengeId = UUID.randomUUID();
+        String code = signupCode.generate();
+        String fingerprint = signupCode.fingerprint(challengeId, code);
         int issued = db.sql("""
-                INSERT INTO auth_signup_links (email, token_hash, expires_at)
-                VALUES (?, ?, CURRENT_TIMESTAMP + INTERVAL '24 hours')
-                ON CONFLICT (email) DO UPDATE SET token_hash = EXCLUDED.token_hash,
-                    issued_at = CURRENT_TIMESTAMP, expires_at = EXCLUDED.expires_at
+                INSERT INTO auth_signup_links (email, challenge_id, otp_hash, company_name, display_name,
+                    password_hash, expires_at)
+                VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP + INTERVAL '10 minutes')
+                ON CONFLICT (email) DO UPDATE SET challenge_id = EXCLUDED.challenge_id,
+                    otp_hash = EXCLUDED.otp_hash, company_name = EXCLUDED.company_name,
+                    display_name = EXCLUDED.display_name, password_hash = EXCLUDED.password_hash,
+                    token_hash = NULL, failed_attempts = 0, issued_at = CURRENT_TIMESTAMP,
+                    expires_at = EXCLUDED.expires_at
                 WHERE auth_signup_links.used_at IS NULL
-                    AND auth_signup_links.issued_at <= CURRENT_TIMESTAMP - INTERVAL '5 minutes'
-                """).params(email, digest(token)).update();
+                    AND auth_signup_links.issued_at <= CURRENT_TIMESTAMP - INTERVAL '1 minute'
+                    AND (auth_signup_links.challenge_id IS NOT NULL
+                        OR auth_signup_links.expires_at <= CURRENT_TIMESTAMP)
+                """).params(email, challengeId, fingerprint, companyName.strip(), name.strip(),
+                        auth.hashPassword(password)).update();
         if (issued != 0) {
-            mail.enqueue(email, "Confirmez votre inscription GCFI WiFi Zone",
-                    "Ouvrez ce lien pour vérifier votre adresse et créer votre espace. Il expire dans 24 heures.\n\n"
-                            + mail.panelLink("#activate=" + token));
+            mail.enqueue(email, "Votre code d’inscription GCFI WiFi Zone",
+                    "Saisissez ce code dans la fenêtre où vous avez rempli votre inscription. Il est valable dix minutes."
+                            + "\n\n" + code);
         }
+        return challengeId;
+    }
+
+    @Transactional(noRollbackFor = InvalidSignupCode.class)
+    public ActivatedSignup verifySignup(UUID challengeId, String code) {
+        mail.requireConfigured();
+        SignupDraft signup = db.sql("""
+                SELECT email, otp_hash, company_name, display_name, password_hash
+                FROM auth_signup_links
+                WHERE challenge_id = ? AND used_at IS NULL AND expires_at > CURRENT_TIMESTAMP AND failed_attempts < 5
+                FOR UPDATE
+                """).param(challengeId).query(SignupDraft.class).optional().orElseThrow(InvalidSignupCode::new);
+
+        if (!signupCode.matches(challengeId, code, signup.otpHash())) {
+            db.sql("UPDATE auth_signup_links SET failed_attempts = failed_attempts + 1 WHERE challenge_id = ?")
+                    .param(challengeId).update();
+            throw new InvalidSignupCode();
+        }
+
+        var workspace = createWorkspace(signup.email(), signup.companyName(), signup.displayName(), signup.passwordHash());
+        db.sql("""
+                UPDATE auth_signup_links SET used_at = CURRENT_TIMESTAMP, company_id = ?,
+                    otp_hash = NULL, company_name = NULL, display_name = NULL, password_hash = NULL
+                WHERE challenge_id = ?
+                """).params(workspace.owner().companyId(), challengeId).update();
+        return new ActivatedSignup(workspace.code(), auth.startSession(workspace.owner()));
     }
 
     @Transactional
@@ -57,17 +94,22 @@ class PublicAuthService {
                 """).param(validTokenDigest(token, INVALID_LINK)).query(String.class)
                 .optional().orElseThrow(PublicAuthService::invalidLink);
 
+        var workspace = createWorkspace(email, companyName, name, auth.hashPassword(password));
+        db.sql("UPDATE auth_signup_links SET used_at = CURRENT_TIMESTAMP, company_id = ? WHERE email = ?")
+                .params(workspace.owner().companyId(), email).update();
+        return workspace.code();
+    }
+
+    private Workspace createWorkspace(String email, String companyName, String name, String passwordHash) {
         UUID companyId = UUID.randomUUID();
         String companyCode = "espace-" + companyId;
         db.sql("INSERT INTO companies (id, code, name) VALUES (?, ?, ?)")
                 .params(companyId, companyCode, companyName.strip()).update();
-        var owner = auth.insertAccount(companyId, email, name.strip(), AuthService.Role.OWNER, password);
-        db.sql("UPDATE auth_signup_links SET used_at = CURRENT_TIMESTAMP, company_id = ? WHERE email = ?")
-                .params(companyId, email).update();
+        var owner = auth.insertAccountWithHash(companyId, email, name.strip(), AuthService.Role.OWNER, passwordHash);
         auth.audit(companyId, owner.id(), "PUBLIC_ACCOUNT_REGISTERED", owner.id());
         mail.enqueue(email, "Votre espace GCFI WiFi Zone est prêt",
                 "Conservez ce lien pour vous connecter à votre espace.\n\n" + mail.panelLink("?entreprise=" + companyCode));
-        return companyCode;
+        return new Workspace(companyCode, owner);
     }
 
     @Transactional
@@ -119,6 +161,16 @@ class PublicAuthService {
 
     private static AuthFailure invalidLink() {
         return new AuthFailure(HttpStatus.UNAUTHORIZED, INVALID_LINK);
+    }
+
+    record ActivatedSignup(String companyCode, AuthService.Login login) {}
+    private record Workspace(String code, AuthService.AccountView owner) {}
+    private record SignupDraft(String email, String otpHash, String companyName, String displayName, String passwordHash) {}
+
+    private static final class InvalidSignupCode extends AuthFailure {
+        InvalidSignupCode() {
+            super(HttpStatus.UNAUTHORIZED, "Ce code est invalide ou expiré. Vérifiez-le ou recommencez votre inscription.");
+        }
     }
 
     private record AccountKey(UUID companyId, UUID accountId) {}

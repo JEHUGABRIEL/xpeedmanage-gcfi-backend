@@ -143,16 +143,19 @@ class AuthService {
         db.sql("UPDATE accounts SET failed_attempts = 0, locked_until = NULL WHERE company_id = ? AND id = ?")
                 .params(user.companyId(), user.id()).update();
 
+        return startSession(new AccountView(user.id(), user.companyId(), user.email(), user.displayName(), user.role()));
+    }
+
+    Login startSession(AccountView account) {
         String token = newToken();
         UUID id = UUID.randomUUID();
-        OffsetDateTime expiresAt = current.plus(SESSION_LIFETIME);
+        OffsetDateTime expiresAt = now().plus(SESSION_LIFETIME);
         db.sql("""
                 INSERT INTO auth_sessions (id, company_id, account_id, token_hash, expires_at)
                 VALUES (?, ?, ?, ?, ?)
-                """).params(id, user.companyId(), user.id(), digest(token), expiresAt).update();
-        audit(user.companyId(), user.id(), "LOGIN_SUCCEEDED", id);
-        return new Login(new AccountView(user.id(), user.companyId(), user.email(), user.displayName(), user.role()),
-                token, expiresAt);
+                """).params(id, account.companyId(), account.id(), digest(token), expiresAt).update();
+        audit(account.companyId(), account.id(), "LOGIN_SUCCEEDED", id);
+        return new Login(account, token, expiresAt);
     }
 
     @Transactional
@@ -174,11 +177,15 @@ class AuthService {
     }
 
     AccountView insertAccount(UUID companyId, String email, String name, Role role, CharSequence password) {
+        return insertAccountWithHash(companyId, email, name, role, hashPassword(password));
+    }
+
+    AccountView insertAccountWithHash(UUID companyId, String email, String name, Role role, String passwordHash) {
         UUID id = UUID.randomUUID();
         int inserted = db.sql("""
                 INSERT INTO accounts (id, company_id, email, display_name, role, password_hash)
                 VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (company_id, email) DO NOTHING
-                """).params(id, companyId, email, name, role.name(), hashPassword(password)).update();
+                """).params(id, companyId, email, name, role.name(), passwordHash).update();
         if (inserted == 0) {
             throw new AuthFailure(HttpStatus.CONFLICT, "Ce compte existe déjà dans cette entreprise.");
         }

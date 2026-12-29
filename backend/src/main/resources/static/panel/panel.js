@@ -1,7 +1,7 @@
 "use strict";
 
 const element = (id) => document.getElementById(id);
-const views = ["sign-in", "registration", "account", "public-signup", "complete-signup", "forgot-password", "reset-password"];
+const views = ["sign-in", "registration", "account", "public-signup", "verify-signup", "complete-signup", "forgot-password", "reset-password"];
 const roleLabels = {
   OWNER: "Propriétaire",
   MANAGER: "Gérant",
@@ -10,6 +10,7 @@ const roleLabels = {
 };
 const expirationFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" });
 let linkToken = null;
+let signupChallenge = null;
 
 class ApiError extends Error {
   constructor(status, message) {
@@ -84,6 +85,7 @@ function clearInvitationResult() {
 
 function showLogin(notice = "", email = "", focus = true) {
   linkToken = null;
+  signupChallenge = null;
   element("registration-form").reset();
   element("invitation-form").reset();
   clearInvitationResult();
@@ -119,7 +121,9 @@ function openAuthRoute() {
     const form = element(action + "-form");
     form.reset();
     form.elements.email.value = element("login-email").value;
-    message(action + "-notice");
+    if (action === "forgot-password") {
+      message("forgot-password-notice");
+    }
     message(action + "-error");
     show(action);
     return true;
@@ -304,10 +308,23 @@ function bindAction(view, handler) {
   });
 }
 
-bindAction("public-signup", async (form, data) => {
-  message("public-signup-notice");
-  const result = await api("/signup", { method: "POST", body: data });
-  message("public-signup-notice", result.message);
+bindAction("public-signup", async (form, { email, companyName, name, password }) => {
+  const result = await api("/signup", { method: "POST", body: { email, companyName, name, password } });
+  signupChallenge = result.challengeId;
+  form.reset();
+  clearFragment();
+  element("verify-signup-form").reset();
+  message("verify-signup-error");
+  show("verify-signup");
+});
+
+bindAction("verify-signup", async (form, { code }) => {
+  const result = await api("/signup/verify", { method: "POST", body: { challengeId: signupChallenge, code } });
+  signupChallenge = null;
+  form.reset();
+  const url = new URL(window.location.href);
+  url.searchParams.set("entreprise", result.companyCode);
+  window.location.replace(url.pathname + url.search);
 });
 
 bindAction("forgot-password", async (form, data) => {

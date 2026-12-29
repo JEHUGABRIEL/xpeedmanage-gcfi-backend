@@ -2,7 +2,6 @@ package com.gcfi.hotspot.auth;
 
 import java.net.URI;
 import java.util.Map;
-import java.util.stream.Stream;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
@@ -33,7 +32,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"gcfi.auth.invitation-url=https://panel.example.test/inscription", "gcfi.panel.company-code=gcfi",
                 "gcfi.auth.public-url=https://panel.example.test/panel/index.html",
-                "gcfi.auth.mail.from=recette@example.test"})
+                "gcfi.auth.mail.from=recette@example.test",
+                "gcfi.auth.signup-secret=dGVzdC1maXh0dXJlLWtleS0zMi1ieXRlcy1mb3Itb3RwLXRlc3Q"})
 class AuthIT {
 
     @Container
@@ -153,18 +153,33 @@ class AuthIT {
     @Test
     void verifiesPublicSignupAndResetsOnlyTheAccountInTheSelectedCompany() throws Exception {
         String email = "inscription@example.test";
-        assertThat(post("/signup", Map.of("email", email), null, true).getStatusCode()).isEqualTo(HttpStatus.OK);
+        var start = post("/signup", Map.of("email", email, "companyName", "Entreprise inscrite",
+                "name", "Nouveau propriétaire", "password", PASSWORD), null, true);
+        assertThat(start.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM accounts WHERE email = ?", Long.class, email)).isZero();
+        String challenge = start.getBody().path("challengeId").asText();
+        String code = emailText(email, "Votre code").lines().filter(line -> line.matches("[0-9]{6}"))
+                .findFirst().orElseThrow();
 
-        URI activation = emailLink(email, "Confirmez votre inscription");
-        var signup = Map.of("token", activation.getFragment().substring("activate=".length()),
-                "companyName", "Entreprise inscrite", "name", "Nouveau propriétaire", "password", PASSWORD);
-        var completed = post("/signup/complete", signup, null, true);
+        var wrong = Map.of("challengeId", challenge, "code", code.equals("000000") ? "000001" : "000000");
+        assertThat(post("/signup/verify", wrong, null, true).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(jdbc.queryForObject("SELECT failed_attempts FROM auth_signup_links WHERE email = ?", Integer.class,
+                email)).isEqualTo(1);
+
+        var signup = Map.of("challengeId", challenge, "code", code);
+        var completed = post("/signup/verify", signup, null, true);
         assertThat(completed.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         String company = completed.getBody().path("companyCode").asText();
         assertThat(company).startsWith("espace-");
+        String activationCookie = completed.getHeaders().getFirst(HttpHeaders.SET_COOKIE);
+        assertThat(activationCookie).startsWith("__Host-gcfi_session=").contains("Secure", "HttpOnly", "SameSite=Strict");
+        assertThat(getSession(activationCookie.substring(0, activationCookie.indexOf(';'))).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
         assertThat(emailLink(email, "Votre espace").getQuery()).isEqualTo("entreprise=" + company);
-        assertThat(post("/signup/complete", signup, null, true).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(post("/signup/verify", signup, null, true).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(jdbc.queryForObject("SELECT password_hash IS NULL FROM auth_signup_links WHERE email = ?",
+                Boolean.class, email)).isTrue();
+
         assertThat(login("gcfi", email, PASSWORD).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
 
         var browserSession = post("/login", Map.of("companyCode", company, "email", email, "password", PASSWORD,
@@ -197,6 +212,11 @@ class AuthIT {
     }
 
     private URI emailLink(String email, String subjectStart) throws InterruptedException {
+        return emailText(email, subjectStart).lines().filter(line -> line.startsWith("https://"))
+                .findFirst().map(URI::create).orElseThrow();
+    }
+
+    private String emailText(String email, String subjectStart) throws InterruptedException {
         String server = "http://" + mail.getHost() + ":" + mail.getMappedPort(8025);
         for (int attempt = 0; attempt < 60; attempt++) {
             JsonNode inbox = http.getForObject(server + "/api/v1/messages", JsonNode.class);
@@ -205,8 +225,7 @@ class AuthIT {
                         && message.path("To").path(0).path("Address").asText().equals(email)) {
                     JsonNode content = http.getForObject(server + "/api/v1/message/" + message.path("ID").asText(),
                             JsonNode.class);
-                    return Stream.of(content.path("Text").asText().split("\\R"))
-                            .filter(line -> line.startsWith("https://")).findFirst().map(URI::create).orElseThrow();
+                    return content.path("Text").asText();
                 }
             }
             Thread.sleep(100);
