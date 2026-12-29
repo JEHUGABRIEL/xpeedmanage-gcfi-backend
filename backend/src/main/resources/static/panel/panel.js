@@ -19,6 +19,9 @@ function message(id, text = "") {
 }
 
 function show(view, focus = true) {
+  if (document.body.dataset.view === "public-signup" && view !== "public-signup") {
+    signupForm.reset();
+  }
   for (const button of document.querySelectorAll("[data-password-toggle]")) {
     element(button.getAttribute("aria-controls")).type = "password";
     button.dataset.visible = "false";
@@ -83,6 +86,11 @@ function openAuthRoute() {
     const form = element(action + "-form");
     form.reset();
     form.elements.email.value = element("login-email").value;
+    if (action === "public-signup") {
+      signupGeneration++;
+      signupChallenge = null;
+      showSignupStep(0, false);
+    }
     if (action === "forgot-password") {
       message("forgot-password-notice");
     }
@@ -262,14 +270,72 @@ function bindAction(view, handler) {
   });
 }
 
-bindAction("public-signup", async (form, { email, companyName, name, password }) => {
-  const result = await api("/signup", { method: "POST", body: { email, companyName, name, password } });
-  signupChallenge = result.challengeId;
-  form.reset();
-  clearFragment();
-  element("verify-signup-form").reset();
-  message("verify-signup-error");
-  show("verify-signup");
+const signupForm = element("public-signup-form");
+const signupSteps = Array.from(signupForm.querySelectorAll("[data-signup-step]"));
+const signupProgress = Array.from(element("signup-progress").children);
+const signupBack = element("signup-back");
+const signupContinue = element("signup-continue");
+const signupError = "public-signup-error";
+let signupStep = 0;
+let signupGeneration = 0;
+
+function showSignupStep(step, focus = true) {
+  signupStep = step;
+  for (const [index, fieldset] of signupSteps.entries()) {
+    const active = index === step;
+    fieldset.hidden = !active;
+    fieldset.disabled = !active;
+    if (active) {
+      signupProgress[index].setAttribute("aria-current", "step");
+    } else {
+      signupProgress[index].removeAttribute("aria-current");
+    }
+  }
+  signupBack.hidden = step === 0;
+  signupContinue.textContent = step === signupSteps.length - 1 ? "Recevoir le code" : "Continuer";
+  message(signupError);
+  if (focus) {
+    signupSteps[step].querySelector("h3").focus();
+  }
+}
+
+signupBack.addEventListener("click", () => showSignupStep(signupStep - 1));
+
+signupForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (signupContinue.disabled) {
+    return;
+  }
+  message(signupError);
+  if (signupStep === 1 && !validConfirmation(signupForm, signupError)) {
+    return;
+  }
+  if (signupStep < signupSteps.length - 1) {
+    showSignupStep(signupStep + 1);
+    return;
+  }
+
+  const { email, companyName, name, password, plan } = signupForm.elements;
+  const offer = plan.value;
+  const generation = signupGeneration;
+  signupBack.disabled = true;
+  try {
+    await submit(signupContinue, signupError, async () => {
+      const result = await api("/signup", { method: "POST",
+        body: { email: email.value, companyName: companyName.value, name: name.value, password: password.value } });
+      if (signupGeneration !== generation || document.body.dataset.view !== "public-signup") {
+        return;
+      }
+      signupChallenge = result.challengeId;
+      clearFragment();
+      element("signup-offer-summary").textContent = offer + " · 30 jours d’essai gratuit simulé";
+      element("verify-signup-form").reset();
+      message("verify-signup-error");
+      show("verify-signup");
+    });
+  } finally {
+    signupBack.disabled = false;
+  }
 });
 
 bindAction("verify-signup", async (form, { code }) => {

@@ -532,3 +532,57 @@ body[data-mode="auth"] .theme-toggle {
 
 :is([data-view="sign-in"], [data-view="public-signup"], [data-view="verify-signup"],
     [data-view="complete-signup"], [data-view="registration"]) .carousel-controls { display: none; }
+
+.signup-progress {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 11px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: inside decimal;
+  color: #6d5c65;
+  font-size: 12px;
+}
+.signup-progress [aria-current] { color: #8c1424; font-weight: 750; }
+.signup-step-number { margin-top: 8px; color: #6d5c65; font-size: 12px; }
+.signup-step { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.signup-step h3 { margin: 0; font-size: 16px; }
+.signup-actions { display: flex; gap: 9px; }
+.signup-actions .primary { flex: 1; }
+.signup-back { border: 1px solid #d8ccd0; color: #522e39; background: #fff; }
+.trial-summary {
+  display: grid;
+  gap: 2px;
+  padding: 9px 11px;
+  border: 1px solid #edcad0;
+  border-radius: 9px;
+  background: #fff2f3;
+  color: #761729;
+  font-size: 12px;
+}
+#signup-offer-summary { margin-top: 14px; }
+.plan-list { display: grid; gap: 6px; }
+.plan-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid #d8ccd0;
+  border-radius: 9px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.plan-option:has(input:checked) { border-color: #a51b2f; background: #fff2f3; }
+.plan-option input { margin: 0; accent-color: #b41426; }
+.plan-option small { display: block; color: #6d5c65; font-size: 11px; }
+.plan-price { text-align: end; }
+:root[data-theme="dark"] :is(.signup-progress, .signup-step-number, .plan-option small) { color: #b9aab9; }
+:root[data-theme="dark"] .signup-progress [aria-current] { color: #ffadb5; }
+:root[data-theme="dark"] :is(.plan-option, .signup-back) { border-color: #6b5667; }
+:root[data-theme="dark"] .signup-back { color: #f6edf7; background: #392e40; }
+:root[data-theme="dark"] :is(.trial-summary, .plan-option:has(input:checked)) {
+  border-color: #a6566a;
+  background: #432433;
+  color: #ffe1e6;
+}
