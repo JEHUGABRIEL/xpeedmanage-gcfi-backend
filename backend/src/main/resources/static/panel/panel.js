@@ -54,7 +54,7 @@ function message(id, text = "") {
 
 function show(view, focus = true) {
   document.body.dataset.view = view;
-  document.querySelector('meta[name="theme-color"]').content = view === "sign-in" ? "#f6f5f3" : "#0b101d";
+  document.querySelector('meta[name="theme-color"]').content = view === "account" ? "#0b101d" : "#f6f5f3";
   element("loading").hidden = true;
   for (const id of views) {
     element(id).hidden = id !== view;

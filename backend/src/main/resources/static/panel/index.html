@@ -9,6 +9,7 @@
   <title>GCFI WiFi Zone</title>
   <link rel="stylesheet" href="./panel.css">
   <script src="./panel.js" defer></script>
+  <script src="./carousel.js" defer></script>
 </head>
 <body data-view="sign-in">
   <header class="header">
@@ -27,15 +28,20 @@
         <div class="signal" aria-hidden="true"></div>
         <h1>Votre espace<br> WiFi Zone</h1>
       </div>
-      <div class="login-context">
-        <div class="login-art" aria-hidden="true">
-          <img src="./gcfi-mark.png" width="250" height="250" alt="">
+      <section id="auth-carousel" class="auth-carousel" aria-label="Le Wi-Fi en images" aria-roledescription="carrousel">
+        <div class="carousel-images">
+          <img data-src="./wifi-quartier.jpg" width="1536" height="1024" fetchpriority="high" decoding="async" alt="Deux personnes utilisent leur téléphone devant un commerce de quartier.">
+          <img data-src="./installation-wifi.jpg" width="1536" height="1024" fetchpriority="low" decoding="async" alt="Un technicien raccorde un point d’accès Wi-Fi au mur." hidden>
+          <img data-src="./poste-connecte.jpg" width="1536" height="1024" fetchpriority="low" decoding="async" alt="Une personne travaille sur un ordinateur portable dans un bureau connecté." hidden>
         </div>
-        <div class="invitation-help">
-          <h2>Première connexion ?</h2>
-          <p>Ouvrez le lien d’invitation transmis par votre administrateur pour créer votre compte.</p>
+        <div class="carousel-controls" aria-label="Commandes du carrousel">
+          <button id="carousel-toggle" type="button">Mettre en pause</button>
+          <button id="carousel-prev" type="button" aria-label="Image précédente">&#8592;</button>
+          <span id="carousel-count" aria-hidden="true">1 / 3</span>
+          <button id="carousel-next" type="button" aria-label="Image suivante">&#8594;</button>
         </div>
-      </div>
+        <span id="carousel-announcement" class="visually-hidden" role="status"></span>
+      </section>
     </aside>
 
     <div class="content">
@@ -61,6 +67,7 @@
           <p id="login-error" class="error" role="alert" hidden></p>
           <button class="button primary" type="submit">Se connecter</button>
         </form>
+        <p class="help first-login"><strong>Première connexion ?</strong> Ouvrez le lien transmis par votre administrateur.</p>
       </section>
 
       <section id="registration" class="card" aria-labelledby="registration-title" hidden>
