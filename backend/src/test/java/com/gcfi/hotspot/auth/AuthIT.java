@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "gcfi.auth.invitation-url=https://panel.example.test/inscription")
+        properties = {"gcfi.auth.invitation-url=https://panel.example.test/inscription", "gcfi.panel.company-code=gcfi"})
 class AuthIT {
 
     @Container
@@ -47,6 +47,11 @@ class AuthIT {
 
     @Test
     void bootstrapsAnOwnerThenRegistersAndSignsOutAnInvitedCashier() throws Exception {
+        var settings = http.getForEntity("/panel/settings", JsonNode.class);
+        assertThat(settings.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(settings.getHeaders().getCacheControl()).isEqualTo("no-store");
+        assertThat(settings.getBody().path("companyCode").asText()).isEqualTo("gcfi");
+
         auth.bootstrap("gcfi", "GCFI", "owner@example.test", "Propriétaire", PASSWORD);
         assertThatThrownBy(() -> auth.bootstrap("gcfi", "GCFI", "other@example.test", "Autre", PASSWORD))
                 .isInstanceOf(AuthService.AuthFailure.class);

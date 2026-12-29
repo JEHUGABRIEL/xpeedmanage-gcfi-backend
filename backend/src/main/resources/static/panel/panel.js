@@ -18,7 +18,11 @@ class ApiError extends Error {
   }
 }
 
-async function api(path, { method = "GET", body } = {}) {
+function api(path, options) {
+  return requestJson("/api/v1/auth" + path, options);
+}
+
+async function requestJson(path, { method = "GET", body } = {}) {
   const headers = { Accept: "application/json" };
   if (method === "POST") {
     headers["X-GCFI-Request"] = "1";
@@ -29,7 +33,7 @@ async function api(path, { method = "GET", body } = {}) {
 
   let response;
   try {
-    response = await fetch("/api/v1/auth" + path, {
+    response = await fetch(path, {
       method,
       headers,
       credentials: "same-origin",
@@ -133,7 +137,8 @@ element("login-form").addEventListener("submit", (event) => {
   const form = event.currentTarget;
   const payload = Object.fromEntries(new FormData(form));
   void submit(form.querySelector("button[type=submit]"), "login-error", async () => {
-    const session = await api("/login", { method: "POST", body: payload });
+    const { companyCode } = await requestJson("/panel/settings");
+    const session = await api("/login", { method: "POST", body: { ...payload, companyCode } });
     form.elements.password.value = "";
     message("login-notice");
     showAccount(session.account);
@@ -161,7 +166,7 @@ element("registration-form").addEventListener("submit", (event) => {
       throw new ApiError(401, "Ouvrez le lien d’invitation transmis par votre administrateur.");
     }
     const user = await api("/register", { method: "POST", body: { token, name, password } });
-    showLogin("Votre compte a été créé. Connectez-vous avec le code entreprise transmis par votre administrateur.", user.email);
+    showLogin("Votre compte a été créé. Connectez-vous avec votre adresse e-mail et votre mot de passe.", user.email);
   });
 });
 

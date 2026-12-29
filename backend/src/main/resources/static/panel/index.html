@@ -9,7 +9,6 @@
   <title>GCFI WiFi Zone</title>
   <link rel="stylesheet" href="./panel.css">
   <script src="./panel.js" defer></script>
-  <script src="./carousel.js" defer></script>
 </head>
 <body data-view="sign-in">
   <header class="header">
@@ -28,20 +27,25 @@
         <div class="signal" aria-hidden="true"></div>
         <h1>Votre espace<br> WiFi Zone</h1>
       </div>
-      <section id="auth-carousel" class="auth-carousel" aria-label="Le Wi-Fi en images" aria-roledescription="carrousel">
-        <div class="carousel-images">
-          <img data-src="./wifi-quartier.jpg" width="1536" height="1024" fetchpriority="high" decoding="async" alt="Deux personnes utilisent leur téléphone devant un commerce de quartier.">
-          <img data-src="./installation-wifi.jpg" width="1536" height="1024" fetchpriority="low" decoding="async" alt="Un technicien raccorde un point d’accès Wi-Fi au mur." hidden>
-          <img data-src="./poste-connecte.jpg" width="1536" height="1024" fetchpriority="low" decoding="async" alt="Une personne travaille sur un ordinateur portable dans un bureau connecté." hidden>
+      <div class="auth-intro">
+        <div class="brand">
+          <img class="brand-mark" src="./gcfi-mark.png" width="46" height="46" alt="">
+          <div>
+            <p class="brand-name">GCFI Telecom</p>
+            <p class="brand-subtitle">WiFi Zone</p>
+          </div>
         </div>
-        <div class="carousel-controls" aria-label="Commandes du carrousel">
-          <button id="carousel-toggle" type="button">Mettre en pause</button>
-          <button id="carousel-prev" type="button" aria-label="Image précédente">&#8592;</button>
-          <span id="carousel-count" aria-hidden="true">1 / 3</span>
-          <button id="carousel-next" type="button" aria-label="Image suivante">&#8594;</button>
+        <div class="auth-intro-copy">
+          <h2>Vendez vos tickets WiFi. Encaissez sur Orange Money et Telecel.</h2>
+          <p>Un seul écran pour vos routeurs MikroTik, votre stock de tickets et vos recettes. Pensé pour Bangui, la province et les connexions lentes.</p>
+          <dl class="auth-services">
+            <div><dt>Orange Money</dt><dd>Encaissement et reversement</dd></div>
+            <div><dt>Telecel Money</dt><dd>Encaissement et reversement</dd></div>
+            <div><dt>MikroTik</dt><dd>API et WireGuard</dd></div>
+          </dl>
         </div>
-        <span id="carousel-announcement" class="visually-hidden" role="status"></span>
-      </section>
+        <p class="auth-location">Bangui, République centrafricaine · FCFA (XAF)</p>
+      </div>
     </aside>
 
     <div class="content">
@@ -49,16 +53,12 @@
       <p id="loading" class="card" role="status" hidden>Vérification de la session…</p>
       <section id="sign-in" class="card" aria-labelledby="sign-in-title" hidden>
         <h1 id="sign-in-title" tabindex="-1">Connexion</h1>
-        <p class="description">Saisissez le code de votre entreprise et vos identifiants.</p>
+        <p class="description">Accédez à votre espace GCFI WiFi Zone.</p>
         <p id="login-notice" class="notice" role="status" hidden></p>
         <form id="login-form" method="post">
           <div class="field">
-            <label for="company-code">Code entreprise</label>
-            <input id="company-code" name="companyCode" placeholder="Ex. gcfi" autocapitalize="none" spellcheck="false" required maxlength="63" pattern="[A-Za-z0-9][A-Za-z0-9\-]{0,62}">
-          </div>
-          <div class="field">
             <label for="login-email">Adresse e-mail</label>
-            <input id="login-email" name="email" type="email" maxlength="254" autocomplete="username" required>
+            <input id="login-email" name="email" type="email" placeholder="vous@gcfi-telecom.cf" maxlength="254" autocomplete="username" required>
           </div>
           <div class="field">
             <label for="login-password">Mot de passe</label>
@@ -68,6 +68,7 @@
           <button class="button primary" type="submit">Se connecter</button>
         </form>
         <p class="help first-login"><strong>Première connexion ?</strong> Ouvrez le lien transmis par votre administrateur.</p>
+        <footer class="auth-footer">© GCFI Telecom · Tous droits réservés</footer>
       </section>
 
       <section id="registration" class="card" aria-labelledby="registration-title" hidden>
@@ -129,7 +130,6 @@
               <input id="invitation-link" type="text" readonly>
             </div>
             <p id="invitation-expiration" class="help"></p>
-            <p class="help">Communiquez aussi le code entreprise au membre invité.</p>
             <button id="copy-invitation" class="button secondary" type="button">Copier le lien</button>
             <p id="copy-status" class="help" role="status" hidden></p>
           </div>

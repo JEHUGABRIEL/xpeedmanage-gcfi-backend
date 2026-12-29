@@ -181,7 +181,7 @@ form { display: grid; gap: 16px; margin-top: 24px; }
   .signal { width: 270px; top: -80px; right: -96px; opacity: .7; }
 }
 
-.auth-carousel { display: none; }
+.auth-intro { display: none; }
 
 html:has(body:is([data-view="sign-in"], [data-view="registration"])) {
   overflow: hidden;
@@ -191,39 +191,30 @@ html:has(body:is([data-view="sign-in"], [data-view="registration"])) {
 
 body:is([data-view="sign-in"], [data-view="registration"]) {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   height: 100vh;
   height: 100dvh;
-  min-width: 0;
   min-height: 0;
+  min-width: 0;
   overflow: hidden;
   color-scheme: light;
-  color: #19171b;
+  color: #221d21;
   background: #f6f5f3;
-  --muted: #5f5a63;
-  --border: #dedade;
+  --muted: #655c63;
+  --border: #ddd5d8;
   --focus: #b61629;
 }
 
-body:is([data-view="sign-in"], [data-view="registration"]) .header {
-  min-height: 68px;
-  padding: 10px clamp(20px, 4vw, 64px);
-  color: #19171b;
-  background: #fff;
-  border-bottom: 1px solid #e5e1df;
-}
-
-body:is([data-view="sign-in"], [data-view="registration"]) .brand-name { font-size: 18px; }
-body:is([data-view="sign-in"], [data-view="registration"]) .brand-name span { color: #19171b; }
+body:is([data-view="sign-in"], [data-view="registration"]) .header { display: none; }
 
 body:is([data-view="sign-in"], [data-view="registration"]) .layout {
-  grid-template-columns: minmax(0, 1.10fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) clamp(375px, 33.333vw, 540px);
   grid-template-rows: minmax(0, 1fr);
   align-items: stretch;
   gap: 0;
   width: 100%;
-  max-width: none;
   min-height: 0;
+  max-width: none;
   margin: 0;
   padding: 0;
 }
@@ -234,61 +225,69 @@ body:is([data-view="sign-in"], [data-view="registration"]) .intro {
   padding: 0;
   border: 0;
   border-radius: 0;
-  background: #eae2de;
+  color: #221d21;
+  background:
+    radial-gradient(ellipse at 13% 12%, #f8dfe0 0, transparent 49%),
+    radial-gradient(ellipse at 86% 84%, #efd6d6 0, transparent 45%),
+    #faf7f5;
 }
 
 body:is([data-view="sign-in"], [data-view="registration"]) .intro::before,
 body:is([data-view="sign-in"], [data-view="registration"]) .panel-context { display: none; }
 
-body:is([data-view="sign-in"], [data-view="registration"]) .auth-carousel {
-  position: relative;
-  display: block;
+body:is([data-view="sign-in"], [data-view="registration"]) .auth-intro {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   height: 100%;
+  min-height: 0;
+  padding: clamp(28px, 3.34vw, 54px);
 }
 
-.carousel-images, .carousel-images img { position: absolute; inset: 0; width: 100%; height: 100%; }
-.carousel-images img { object-fit: cover; }
-.carousel-images img:nth-child(2) { object-position: 69% center; }
+.auth-intro .brand { gap: 9px; }
+.auth-intro .brand-mark { width: 44px; height: 44px; padding: 2px; }
+.intro .auth-intro .brand-name { margin: 0; color: #221d21; font-size: 15px; line-height: 1.2; }
+.intro .auth-intro .brand-subtitle {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.2;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+.auth-intro-copy { align-self: center; }
 
-.carousel-controls {
-  position: absolute;
-  bottom: clamp(12px, 3vh, 28px);
-  left: 50%;
+.auth-intro-copy h2 {
+  max-width: 520px;
+  font-size: clamp(29px, 2.68vw, 44px);
+  font-weight: 750;
+  line-height: 1.14;
+  letter-spacing: -.035em;
+}
+
+body:is([data-view="sign-in"], [data-view="registration"]) .auth-intro-copy p {
+  max-width: 440px;
+  margin-top: 15px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.auth-services {
   display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 5px;
-  transform: translateX(-50%);
-  border: 1px solid #fff;
-  border-radius: 12px;
-  background: #fff;
-  box-shadow: 0 4px 20px #1a151528;
-  color: #241e21;
-  white-space: nowrap;
+  flex-wrap: wrap;
+  gap: 14px 19px;
+  margin: 26px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
 }
 
-.carousel-controls button {
-  min-width: 36px;
-  min-height: 36px;
-  padding: 4px 9px;
-  border: 0;
-  border-radius: 7px;
-  background: #f2efed;
-  color: inherit;
-  cursor: pointer;
-}
+.auth-services dt { color: #8b1730; font-weight: 650; }
+.auth-services dd { margin: 0; color: var(--muted); }
 
-.carousel-controls button:hover { background: #ece0df; }
-#carousel-toggle { font-size: 13px; font-weight: 650; }
-#carousel-count { min-width: 44px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+body:is([data-view="sign-in"], [data-view="registration"]) .auth-location {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 body:is([data-view="sign-in"], [data-view="registration"]) .content {
@@ -296,66 +295,83 @@ body:is([data-view="sign-in"], [data-view="registration"]) .content {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: clamp(21px, 4vw, 56px);
   overflow: auto;
   overscroll-behavior: contain;
-  background: #f6f5f3;
+  padding: 32px clamp(21px, 4.1vw, 62px);
+  border-left: 1px solid #e9e0e1;
+  background: #fff;
 }
 
 body:is([data-view="sign-in"], [data-view="registration"]) .card {
   flex: none;
-  width: min(100%, 480px);
+  width: min(100%, 360px);
   margin: auto;
-  padding: clamp(23px, 4vw, 43px);
-  border: 1px solid #e3dedc;
-  border-radius: 18px;
-  background: #fff;
-  box-shadow: 0 12px 32px #271c1d0d;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 #sign-in-title, #registration-title {
-  font-size: clamp(31px, 4.2vw, 46px);
-  font-weight: 760;
-  line-height: 1.08;
-  letter-spacing: -.045em;
+  font-size: 24px;
+  font-weight: 740;
+  line-height: 1.18;
+  letter-spacing: -.025em;
 }
 
-:is(#sign-in, #registration) .description { margin-top: 10px; }
-:is(#sign-in, #registration) form { margin-top: 23px; gap: 15px; }
+:is(#sign-in, #registration) .description { margin-top: 14px; font-size: 14px; }
+:is(#sign-in, #registration) form { margin-top: 18px; gap: 15px; }
+:is(#sign-in, #registration) .field label { font-size: 13px; }
 
 :is(#sign-in, #registration) input {
-  min-height: 44px;
-  border-color: #c9c4c8;
-  background: #fff;
-  color: #19171b;
+  min-height: 42px;
+  padding-block: 8px;
+  border-color: #cfc5c9;
+  background: #fcfaf9;
+  color: #221d21;
 }
 
-:is(#sign-in, #registration) input::placeholder { color: #716b74; }
-:is(#sign-in, #registration) .primary { min-height: 46px; background: #b41426; }
+:is(#sign-in, #registration) input::placeholder { color: #71656e; }
+:is(#sign-in, #registration) .primary { min-height: 42px; background: #b41426; }
 :is(#sign-in, #registration) .primary:hover:not(:disabled) { background: #921323; }
-:is(#sign-in, #registration) .notice { background: #f1f1f3; color: #333039; }
+:is(#sign-in, #registration) .notice { background: #f4eff1; color: #382e35; }
 :is(#sign-in, #registration) .error { background: #fff1f1; border-color: #eb9ea7; color: #85162a; }
 #registration .text-link { color: #8c1424; }
-.first-login { margin-top: 19px; }
+.first-login { margin-top: 16px; text-align: center; }
 
-@media (prefers-reduced-motion: no-preference) {
-  .carousel-images img:not([hidden]) { animation: reveal-photo 220ms ease-out; }
-  @keyframes reveal-photo { from { opacity: .78; } to { opacity: 1; } }
+.auth-footer {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #e9e0e1;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+@media (max-height: 520px) {
+  body:is([data-view="sign-in"], [data-view="registration"]) .auth-intro { padding: 20px clamp(24px, 3vw, 48px); }
+  .auth-intro-copy h2 { font-size: 27px; }
+  .auth-services { margin-top: 14px; }
+}
+
+@media (max-height: 395px) {
+  .auth-services, body:is([data-view="sign-in"], [data-view="registration"]) .auth-location { display: none; }
 }
 
 @media (max-width: 740px) {
+  body:is([data-view="sign-in"], [data-view="registration"]) { grid-template-rows: auto minmax(0, 1fr); }
+
   body:is([data-view="sign-in"], [data-view="registration"]) .header {
+    display: flex;
     min-height: 60px;
     padding: 7px 16px;
+    border-bottom-color: #e9e0e1;
+    color: #221d21;
+    background: #fff;
   }
 
-  body:is([data-view="sign-in"], [data-view="registration"]) .layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
+  body:is([data-view="sign-in"], [data-view="registration"]) .header .brand-name span { color: #221d21; }
+  body:is([data-view="sign-in"], [data-view="registration"]) .layout { grid-template-columns: minmax(0, 1fr); }
   body:is([data-view="sign-in"], [data-view="registration"]) .intro { display: none; }
-  body:is([data-view="sign-in"], [data-view="registration"]) .content { padding: 14px; }
-  body:is([data-view="sign-in"], [data-view="registration"]) .card { padding: 20px; }
-  :is(#sign-in, #registration) form { margin-top: 17px; gap: 12px; }
-  .first-login { margin-top: 14px; }
+  body:is([data-view="sign-in"], [data-view="registration"]) .content { padding: 22px; border-left: 0; }
 }
