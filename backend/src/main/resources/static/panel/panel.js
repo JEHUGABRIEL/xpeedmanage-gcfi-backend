@@ -1,7 +1,7 @@
 "use strict";
 
 const element = (id) => document.getElementById(id);
-const views = ["sign-in", "registration", "account"];
+const views = ["sign-in", "registration", "account", "public-signup", "complete-signup", "forgot-password", "reset-password"];
 const roleLabels = {
   OWNER: "Propriétaire",
   MANAGER: "Gérant",
@@ -9,7 +9,7 @@ const roleLabels = {
   RESELLER: "Revendeur"
 };
 const expirationFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" });
-let invitationToken = null;
+let linkToken = null;
 
 class ApiError extends Error {
   constructor(status, message) {
@@ -57,7 +57,12 @@ function message(id, text = "") {
 }
 
 function show(view, focus = true) {
+  for (const button of document.querySelectorAll("[data-password-toggle]")) {
+    element(button.getAttribute("aria-controls")).type = "password";
+    button.textContent = "Afficher";
+  }
   document.body.dataset.view = view;
+  document.body.dataset.mode = view === "account" ? "account" : "auth";
   document.querySelector('meta[name="theme-color"]').content = view === "account" ? "#0b101d" : "#f6f5f3";
   element("loading").hidden = true;
   for (const id of views) {
@@ -76,12 +81,13 @@ function clearInvitationResult() {
 }
 
 function showLogin(notice = "", email = "", focus = true) {
-  invitationToken = null;
+  linkToken = null;
   element("registration-form").reset();
   element("invitation-form").reset();
   clearInvitationResult();
   element("login-email").value = email;
   element("login-password").value = "";
+  element("login-form").elements.rememberMe.checked = false;
   message("login-error");
   message("login-notice", notice);
   show("sign-in", focus);
@@ -97,24 +103,81 @@ function showAccount(user) {
   show("account");
 }
 
-function openInvitation() {
-  const fragment = window.location.hash;
-  if (!fragment.startsWith("#token=")) {
-    return false;
-  }
-
-  invitationToken = new URLSearchParams(fragment.slice(1)).get("token");
-  // Keep the token in memory and remove it from the address bar and current history entry.
+function clearFragment() {
   history.replaceState(null, "", window.location.pathname + window.location.search);
-  if (!/^[A-Za-z0-9_-]{43}$/.test(invitationToken || "")) {
-    showLogin("Ce lien d’invitation est incomplet. Demandez un nouveau lien.");
+}
+
+const tokenViews = { token: "registration", activate: "complete-signup", reset: "reset-password" };
+
+function openAuthRoute() {
+  const fragment = window.location.hash;
+  const action = { "#inscription": "public-signup", "#mot-de-passe-oublie": "forgot-password" }[fragment];
+  if (action) {
+    linkToken = null;
+    const form = element(action + "-form");
+    form.reset();
+    form.elements.email.value = element("login-email").value;
+    message(action + "-notice");
+    message(action + "-error");
+    show(action);
+    return true;
+  }
+  if (fragment === "#connexion") {
+    clearFragment();
+    showLogin();
     return true;
   }
 
-  element("registration-form").reset();
-  message("registration-error");
-  show("registration");
+  const params = new URLSearchParams(fragment.slice(1));
+  const key = Object.keys(tokenViews).find((name) => params.has(name));
+  if (!key) {
+    return false;
+  }
+  const token = params.get(key);
+  clearFragment();
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token || "")) {
+    showLogin("Ce lien est incomplet. Demandez un nouveau lien.");
+    return true;
+  }
+
+  linkToken = token;
+  const view = tokenViews[key];
+  element(view + "-form").reset();
+  message(view + "-error");
+  show(view);
   return true;
+}
+
+async function panelCompany() {
+  const company = new URLSearchParams(window.location.search).get("entreprise");
+  if (company !== null && /^[a-z0-9][a-z0-9-]{0,62}$/i.test(company)) {
+    return company;
+  }
+  return (await requestJson("/panel/settings")).companyCode;
+}
+
+function validConfirmation(form, errorId) {
+  const password = form.elements.password.value;
+  if (password !== form.elements.confirmation.value) {
+    message(errorId, "Les mots de passe ne correspondent pas.");
+    form.elements.confirmation.focus();
+    return false;
+  }
+  if ([...password].length < 15 || new TextEncoder().encode(password).length > 72) {
+    message(errorId, "Saisissez au moins 15 caractères et au plus 72 octets UTF-8.");
+    form.elements.password.focus();
+    return false;
+  }
+  return true;
+}
+
+for (const toggle of document.querySelectorAll("[data-password-toggle]")) {
+  toggle.addEventListener("click", () => {
+    const input = element(toggle.getAttribute("aria-controls"));
+    const showPassword = input.type === "password";
+    input.type = showPassword ? "text" : "password";
+    toggle.textContent = showPassword ? "Masquer" : "Afficher";
+  });
 }
 
 async function submit(button, errorId, action) {
@@ -137,8 +200,10 @@ element("login-form").addEventListener("submit", (event) => {
   const form = event.currentTarget;
   const payload = Object.fromEntries(new FormData(form));
   void submit(form.querySelector("button[type=submit]"), "login-error", async () => {
-    const { companyCode } = await requestJson("/panel/settings");
-    const session = await api("/login", { method: "POST", body: { ...payload, companyCode } });
+    const companyCode = await panelCompany();
+    const rememberMe = form.elements.rememberMe.checked;
+    const session = await api("/login", { method: "POST", body: { ...payload, companyCode, rememberMe } });
+    clearFragment();
     form.elements.password.value = "";
     message("login-notice");
     showAccount(session.account);
@@ -160,7 +225,7 @@ element("registration-form").addEventListener("submit", (event) => {
     return;
   }
 
-  const token = invitationToken;
+  const token = linkToken;
   void submit(form.querySelector("button[type=submit]"), "registration-error", async () => {
     if (!token) {
       throw new ApiError(401, "Ouvrez le lien d’invitation transmis par votre administrateur.");
@@ -220,20 +285,65 @@ element("logout").addEventListener("click", (event) => {
   });
 });
 
-window.addEventListener("hashchange", openInvitation);
+function bindAction(view, handler) {
+  const form = element(view + "-form");
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const errorId = view + "-error";
+    if (form.elements.confirmation && !validConfirmation(form, errorId)) {
+      return;
+    }
+    void submit(form.querySelector("button[type=submit]"), errorId, async () => {
+      await handler(form, Object.fromEntries(new FormData(form)));
+    });
+  });
+}
+
+bindAction("public-signup", async (form, data) => {
+  message("public-signup-notice");
+  const result = await api("/signup", { method: "POST", body: data });
+  message("public-signup-notice", result.message);
+});
+
+bindAction("forgot-password", async (form, data) => {
+  message("forgot-password-notice");
+  const companyCode = await panelCompany();
+  const result = await api("/password/forgot", { method: "POST", body: { ...data, companyCode } });
+  message("forgot-password-notice", result.message);
+});
+
+bindAction("complete-signup", async (form, { name, companyName, password }) => {
+  const result = await api("/signup/complete", { method: "POST",
+    body: { token: linkToken, name, companyName, password } });
+  form.reset();
+  const url = new URL(window.location.href);
+  url.searchParams.set("entreprise", result.companyCode);
+  history.replaceState(null, "", url.pathname + url.search);
+  showLogin("Votre espace a été créé. Connectez-vous avec votre adresse e-mail et votre mot de passe.");
+});
+
+bindAction("reset-password", async (form, { password }) => {
+  const result = await api("/password/reset", { method: "POST", body: { token: linkToken, password } });
+  form.reset();
+  showLogin(result.message);
+});
+
+window.addEventListener("hashchange", openAuthRoute);
 
 async function start() {
-  if (openInvitation()) {
+  if (openAuthRoute()) {
     return;
   }
+  const waiting = () => views.every((id) => element(id).hidden);
   element("loading").hidden = false;
   try {
-    const account = await api("/session");
-    if (!invitationToken) {
+    const companyCode = await panelCompany();
+    const account = await api("/session?companyCode=" + encodeURIComponent(companyCode));
+    if (waiting()) {
       showAccount(account);
     }
   } catch (error) {
-    if (!invitationToken) {
+    if (waiting()) {
       showLogin(error.status === 401 ? "" : "La session n’a pas pu être vérifiée.", "", false);
     }
   }

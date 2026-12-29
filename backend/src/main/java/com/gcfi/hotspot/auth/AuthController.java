@@ -3,6 +3,12 @@ package com.gcfi.hotspot.auth;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -27,6 +33,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.gcfi.hotspot.auth.AuthService.AccountView;
@@ -42,8 +49,62 @@ class AuthController {
     private static final String REQUEST_HEADER = "X-GCFI-Request";
     private final AuthService auth;
 
-    AuthController(AuthService auth) {
+    private static final Map<String, String> SIGNUP_MESSAGE =
+            Map.of("message", "Si l’inscription est disponible, un lien est envoyé à cette adresse.");
+    private static final Map<String, String> RESET_MESSAGE =
+            Map.of("message", "Si un compte actif correspond, un lien est envoyé à cette adresse.");
+    private final PublicAuthService publicAuth;
+    private final Cache<String, AtomicInteger> mailRequests = Caffeine.newBuilder().maximumSize(10_000)
+            .expireAfterWrite(Duration.ofMinutes(15)).build();
+
+    AuthController(AuthService auth, PublicAuthService publicAuth) {
         this.auth = auth;
+        this.publicAuth = publicAuth;
+    }
+
+    @PostMapping(path = "/signup", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<Map<String, String>> signup(
+            @RequestHeader(name = REQUEST_HEADER, required = false) String marker,
+            @Valid @RequestBody SignupRequest input, HttpServletRequest request) {
+        requireRequestMarker(marker);
+        limitMail("signup", request);
+        publicAuth.requestSignup(input.email());
+        return noCache(HttpStatus.OK).body(SIGNUP_MESSAGE);
+    }
+
+    @PostMapping(path = "/signup/complete", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<Map<String, String>> completeSignup(
+            @RequestHeader(name = REQUEST_HEADER, required = false) String marker,
+            @Valid @RequestBody CompleteSignupRequest input) {
+        requireRequestMarker(marker);
+        String companyCode = publicAuth.finishSignup(input.token(), input.companyName(), input.name(), input.password());
+        return noCache(HttpStatus.CREATED).body(Map.of("companyCode", companyCode));
+    }
+
+    @PostMapping(path = "/password/forgot", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<Map<String, String>> forgotPassword(
+            @RequestHeader(name = REQUEST_HEADER, required = false) String marker,
+            @Valid @RequestBody ForgotPasswordRequest input, HttpServletRequest request) {
+        requireRequestMarker(marker);
+        limitMail("reset", request);
+        publicAuth.requestPasswordReset(input.companyCode(), input.email());
+        return noCache(HttpStatus.OK).body(RESET_MESSAGE);
+    }
+
+    @PostMapping(path = "/password/reset", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<Map<String, String>> resetPassword(
+            @RequestHeader(name = REQUEST_HEADER, required = false) String marker,
+            @Valid @RequestBody ResetPasswordRequest input) {
+        requireRequestMarker(marker);
+        publicAuth.resetPassword(input.token(), input.password());
+        return noCache(HttpStatus.OK).body(Map.of("message", "Votre mot de passe a été modifié."));
+    }
+
+    private void limitMail(String action, HttpServletRequest request) {
+        if (mailRequests.get(action + ":" + request.getRemoteAddr(), key -> new AtomicInteger())
+                .incrementAndGet() > 12) {
+            throw new AuthFailure(HttpStatus.UNPROCESSABLE_ENTITY, "Trop de demandes. Réessayez plus tard.");
+        }
     }
 
     @PostMapping(path = "/invitations", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -70,13 +131,15 @@ class AuthController {
         requireRequestMarker(requestMarker);
         var login = auth.login(request.companyCode(), request.email(), request.password());
         return noCache(HttpStatus.OK)
-                .header(HttpHeaders.SET_COOKIE, cookie(login.token(), AuthService.SESSION_LIFETIME))
+                .header(HttpHeaders.SET_COOKIE, cookie(login.token(), Boolean.FALSE.equals(request.rememberMe())
+                        ? Duration.ofSeconds(-1) : AuthService.SESSION_LIFETIME))
                 .body(new SessionView(login.account(), login.expiresAt()));
     }
 
     @GetMapping("/session")
-    ResponseEntity<AccountView> session(@CookieValue(name = SESSION_COOKIE, required = false) String session) {
-        return noCache(HttpStatus.OK).body(auth.currentAccount(session));
+    ResponseEntity<AccountView> session(@CookieValue(name = SESSION_COOKIE, required = false) String session,
+            @RequestParam(required = false) String companyCode) {
+        return noCache(HttpStatus.OK).body(auth.currentAccount(session, companyCode));
     }
 
     @PostMapping("/logout")
@@ -122,6 +185,14 @@ class AuthController {
     record RegisterRequest(@NotBlank @Size(max = 43) String token, @NotBlank @Size(max = 120) String name,
                            @NotNull @Size(max = 72) String password) {}
     record LoginRequest(@NotBlank @Pattern(regexp = "[A-Za-z0-9][A-Za-z0-9-]{0,62}") String companyCode,
-                        @NotBlank @Email @Size(max = 254) String email, @NotNull @Size(max = 72) String password) {}
+                        @NotBlank @Email @Size(max = 254) String email, @NotNull @Size(max = 72) String password,
+                        Boolean rememberMe) {}
+    record SignupRequest(@NotBlank @Email @Size(max = 254) String email) {}
+    record CompleteSignupRequest(@NotBlank @Size(max = 43) String token,
+            @NotBlank @Size(max = 160) String companyName, @NotBlank @Size(max = 120) String name,
+            @NotNull @Size(max = 72) String password) {}
+    record ForgotPasswordRequest(@NotBlank @Pattern(regexp = "[A-Za-z0-9][A-Za-z0-9-]{0,62}") String companyCode,
+            @NotBlank @Email @Size(max = 254) String email) {}
+    record ResetPasswordRequest(@NotBlank @Size(max = 43) String token, @NotNull @Size(max = 72) String password) {}
     record SessionView(AccountView account, OffsetDateTime expiresAt) {}
 }

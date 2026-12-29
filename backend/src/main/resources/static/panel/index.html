@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="./panel.css">
   <script src="./panel.js" defer></script>
 </head>
-<body data-view="sign-in">
+<body data-view="sign-in" data-mode="auth">
   <header class="header">
     <div class="brand">
       <img class="brand-mark" src="./gcfi-mark.png" width="46" height="46" alt="">
@@ -43,6 +43,11 @@
             <div><dt>Telecel Money</dt><dd>Encaissement et reversement</dd></div>
             <div><dt>MikroTik</dt><dd>API et WireGuard</dd></div>
           </dl>
+          <div class="auth-gallery">
+            <img src="./wifi-quartier.jpg" width="1536" height="1024" loading="lazy" alt="Des habitants utilisent leur téléphone devant un commerce.">
+            <img src="./installation-wifi.jpg" width="1536" height="1024" loading="lazy" alt="Un technicien installe un point Wi-Fi.">
+            <img src="./poste-connecte.jpg" width="1536" height="1024" loading="lazy" alt="Une personne travaille sur son ordinateur portable.">
+          </div>
         </div>
         <p class="auth-location">Bangui, République centrafricaine · FCFA (XAF)</p>
       </div>
@@ -51,7 +56,7 @@
     <div class="content">
       <noscript><p class="card">Activez JavaScript dans votre navigateur pour accéder au panel.</p></noscript>
       <p id="loading" class="card" role="status" hidden>Vérification de la session…</p>
-      <section id="sign-in" class="card" aria-labelledby="sign-in-title" hidden>
+      <section id="sign-in" class="card auth-card" aria-labelledby="sign-in-title" hidden>
         <h1 id="sign-in-title" tabindex="-1">Connexion</h1>
         <p class="description">Accédez à votre espace GCFI WiFi Zone.</p>
         <p id="login-notice" class="notice" role="status" hidden></p>
@@ -62,16 +67,23 @@
           </div>
           <div class="field">
             <label for="login-password">Mot de passe</label>
-            <input id="login-password" name="password" type="password" maxlength="72" autocomplete="current-password" required>
+            <div class="password-field">
+              <input id="login-password" name="password" type="password" maxlength="72" autocomplete="current-password" required>
+              <button type="button" class="password-toggle" data-password-toggle aria-controls="login-password">Afficher</button>
+            </div>
+          </div>
+          <div class="login-options">
+            <label class="checkbox"><input type="checkbox" name="rememberMe"> Se souvenir de moi</label>
+            <a href="#mot-de-passe-oublie">Mot de passe oublié ?</a>
           </div>
           <p id="login-error" class="error" role="alert" hidden></p>
           <button class="button primary" type="submit">Se connecter</button>
         </form>
-        <p class="help first-login"><strong>Première connexion ?</strong> Ouvrez le lien transmis par votre administrateur.</p>
+        <p class="help first-login">Pas encore de compte ? <a href="#inscription">S&#39;inscrire</a></p>
         <footer class="auth-footer">© GCFI Telecom · Tous droits réservés</footer>
       </section>
 
-      <section id="registration" class="card" aria-labelledby="registration-title" hidden>
+      <section id="registration" class="card auth-card" aria-labelledby="registration-title" hidden>
         <h2 id="registration-title" tabindex="-1">Créer mon compte</h2>
         <p class="description">Votre adresse e-mail et votre rôle sont définis par l’invitation.</p>
         <form id="registration-form" method="post">
@@ -92,6 +104,87 @@
           <button class="button primary" type="submit">Créer mon compte</button>
         </form>
         <a class="text-link" href="./index.html">Retour au panel</a>
+      </section>
+
+
+      <section id="public-signup" class="card auth-card" aria-labelledby="public-signup-title" hidden>
+        <h2 id="public-signup-title" tabindex="-1">Créer un espace</h2>
+        <p class="description">Vérifiez votre adresse e-mail pour créer votre entreprise et votre compte propriétaire.</p>
+        <form id="public-signup-form" method="post">
+          <div class="field">
+            <label for="public-signup-email">Adresse e-mail</label>
+            <input id="public-signup-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+          </div>
+          <p id="public-signup-error" class="error" role="alert" hidden></p>
+          <p id="public-signup-notice" class="notice" role="status" hidden></p>
+          <button class="button primary" type="submit">Envoyer le lien de vérification</button>
+        </form>
+        <a class="text-link" href="#connexion">Retour à la connexion</a>
+      </section>
+
+      <section id="forgot-password" class="card auth-card" aria-labelledby="forgot-password-title" hidden>
+        <h2 id="forgot-password-title" tabindex="-1">Mot de passe oublié</h2>
+        <p class="description">Indiquez l’adresse e-mail associée à votre compte pour recevoir un lien de réinitialisation.</p>
+        <form id="forgot-password-form" method="post">
+          <div class="field">
+            <label for="forgot-password-email">Adresse e-mail</label>
+            <input id="forgot-password-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+          </div>
+          <p id="forgot-password-error" class="error" role="alert" hidden></p>
+          <p id="forgot-password-notice" class="notice" role="status" hidden></p>
+          <button class="button primary" type="submit">Envoyer le lien de réinitialisation</button>
+        </form>
+        <a class="text-link" href="#connexion">Retour à la connexion</a>
+      </section>
+
+      <section id="complete-signup" class="card auth-card" aria-labelledby="complete-signup-title" hidden>
+        <h2 id="complete-signup-title" tabindex="-1">Créer votre espace</h2>
+        <form id="complete-signup-form" method="post">
+          <div class="field">
+            <label for="signup-company">Nom de l’entreprise</label>
+            <input id="signup-company" name="companyName" maxlength="160" autocomplete="organization" required>
+          </div>
+          <div class="field">
+            <label for="signup-name">Nom affiché</label>
+            <input id="signup-name" name="name" maxlength="120" autocomplete="name" required>
+          </div>
+          <div class="field">
+            <label for="complete-signup-password">Mot de passe</label>
+            <div class="password-field">
+              <input id="complete-signup-password" name="password" type="password" minlength="15" maxlength="72" autocomplete="new-password" required>
+              <button class="password-toggle" type="button" data-password-toggle aria-controls="complete-signup-password">Afficher</button>
+            </div>
+            <p class="help">Au moins 15 caractères et au plus 72 octets UTF-8.</p>
+          </div>
+          <div class="field">
+            <label for="complete-signup-confirmation">Confirmer le mot de passe</label>
+            <input id="complete-signup-confirmation" name="confirmation" type="password" maxlength="72" autocomplete="new-password" required>
+          </div>
+          <p id="complete-signup-error" class="error" role="alert" hidden></p>
+          <button class="button primary" type="submit">Créer mon espace</button>
+        </form>
+        <a class="text-link" href="#connexion">Retour à la connexion</a>
+      </section>
+
+      <section id="reset-password" class="card auth-card" aria-labelledby="reset-password-title" hidden>
+        <h2 id="reset-password-title" tabindex="-1">Nouveau mot de passe</h2>
+        <form id="reset-password-form" method="post">
+          <div class="field">
+            <label for="reset-password-password">Mot de passe</label>
+            <div class="password-field">
+              <input id="reset-password-password" name="password" type="password" minlength="15" maxlength="72" autocomplete="new-password" required>
+              <button class="password-toggle" type="button" data-password-toggle aria-controls="reset-password-password">Afficher</button>
+            </div>
+            <p class="help">Au moins 15 caractères et au plus 72 octets UTF-8.</p>
+          </div>
+          <div class="field">
+            <label for="reset-password-confirmation">Confirmer le mot de passe</label>
+            <input id="reset-password-confirmation" name="confirmation" type="password" maxlength="72" autocomplete="new-password" required>
+          </div>
+          <p id="reset-password-error" class="error" role="alert" hidden></p>
+          <button class="button primary" type="submit">Modifier le mot de passe</button>
+        </form>
+        <a class="text-link" href="#connexion">Retour à la connexion</a>
       </section>
 
       <section id="account" class="card" aria-labelledby="account-title" hidden>

@@ -25,6 +25,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.util.UriComponentsBuilder;
 
 @Service
 class AuthService {
@@ -91,7 +92,9 @@ class AuthService {
                 """).params(id, owner.companyId(), owner.accountId(), normalizedEmail, role.name(),
                         digest(token), expiresAt).update();
         audit(owner.companyId(), owner.accountId(), "INVITATION_CREATED", id);
-        return new InvitationLink(page.toASCIIString() + "#token=" + token, expiresAt);
+        String link = UriComponentsBuilder.fromUri(page).replaceQueryParam("entreprise", owner.companyCode())
+                .fragment("token=" + token).build(true).toUriString();
+        return new InvitationLink(link, expiresAt);
     }
 
     @Transactional
@@ -153,8 +156,11 @@ class AuthService {
     }
 
     @Transactional
-    public AccountView currentAccount(String token) {
+    public AccountView currentAccount(String token, String companyCode) {
         SessionAccount session = activeSession(token);
+        if (companyCode != null && !session.companyCode().equals(normalize(companyCode))) {
+            throw new AuthFailure(HttpStatus.UNAUTHORIZED, "La session ne correspond pas à cet espace.");
+        }
         return new AccountView(session.accountId(), session.companyId(), session.email(), session.displayName(),
                 session.role());
     }
@@ -167,12 +173,12 @@ class AuthService {
         audit(session.companyId(), session.accountId(), "SESSION_REVOKED", session.id());
     }
 
-    private AccountView insertAccount(UUID companyId, String email, String name, Role role, CharSequence password) {
+    AccountView insertAccount(UUID companyId, String email, String name, Role role, CharSequence password) {
         UUID id = UUID.randomUUID();
         int inserted = db.sql("""
                 INSERT INTO accounts (id, company_id, email, display_name, role, password_hash)
                 VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (company_id, email) DO NOTHING
-                """).params(id, companyId, email, name, role.name(), passwords.encode(password)).update();
+                """).params(id, companyId, email, name, role.name(), hashPassword(password)).update();
         if (inserted == 0) {
             throw new AuthFailure(HttpStatus.CONFLICT, "Ce compte existe déjà dans cette entreprise.");
         }
@@ -181,9 +187,10 @@ class AuthService {
 
     private SessionAccount activeSession(String token) {
         return db.sql("""
-                SELECT s.id, a.company_id, a.id AS account_id, a.email, a.display_name, a.role
+                SELECT s.id, a.company_id, a.id AS account_id, a.email, a.display_name, a.role, c.code AS company_code
                 FROM auth_sessions s
                 JOIN accounts a ON a.company_id = s.company_id AND a.id = s.account_id
+                JOIN companies c ON c.id = a.company_id
                 WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > CURRENT_TIMESTAMP AND a.active
                 FOR UPDATE OF s
                 """).param(validTokenDigest(token, "La session est invalide ou expirée."))
@@ -203,7 +210,7 @@ class AuthService {
         audit(user.companyId(), user.id(), "LOGIN_FAILED", user.id());
     }
 
-    private void audit(UUID companyId, UUID accountId, String action, UUID targetId) {
+    void audit(UUID companyId, UUID accountId, String action, UUID targetId) {
         db.sql("INSERT INTO audit_logs (company_id, account_id, action, target_id) VALUES (?, ?, ?, ?)")
                 .params(companyId, accountId, action, targetId).update();
     }
@@ -221,20 +228,20 @@ class AuthService {
         throw new AuthFailure(HttpStatus.INTERNAL_SERVER_ERROR, "L’adresse du panel pour les invitations est indisponible.");
     }
 
-    private String newToken() {
+    String newToken() {
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
-    private static String validTokenDigest(String token, String message) {
+    static String validTokenDigest(String token, String message) {
         if (token == null || !token.matches(TOKEN_FORMAT)) {
             throw new AuthFailure(HttpStatus.UNAUTHORIZED, message);
         }
         return digest(token);
     }
 
-    private static String digest(String token) {
+    static String digest(String token) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(token.getBytes(StandardCharsets.US_ASCII)));
@@ -258,7 +265,12 @@ class AuthService {
         }
     }
 
-    private static String normalize(String input) {
+    String hashPassword(CharSequence password) {
+        validatePassword(password);
+        return passwords.encode(password);
+    }
+
+    static String normalize(String input) {
         return input.strip().toLowerCase(Locale.ROOT);
     }
 
@@ -280,7 +292,8 @@ class AuthService {
     private record Invitation(UUID id, UUID companyId, String email, Role role) {}
     private record LoginAccount(UUID id, UUID companyId, String email, String displayName, Role role, boolean active,
                                 String passwordHash, int failedAttempts, OffsetDateTime lockedUntil) {}
-    private record SessionAccount(UUID id, UUID companyId, UUID accountId, String email, String displayName, Role role) {}
+    private record SessionAccount(UUID id, UUID companyId, UUID accountId, String email, String displayName,
+                                  Role role, String companyCode) {}
 
     static class AuthFailure extends RuntimeException {
         final HttpStatus status;

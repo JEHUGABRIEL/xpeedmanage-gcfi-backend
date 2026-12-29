@@ -2,6 +2,7 @@ package com.gcfi.hotspot.auth;
 
 import java.net.URI;
 import java.util.Map;
+import java.util.stream.Stream;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
@@ -18,6 +19,9 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -27,12 +31,24 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"gcfi.auth.invitation-url=https://panel.example.test/inscription", "gcfi.panel.company-code=gcfi"})
+        properties = {"gcfi.auth.invitation-url=https://panel.example.test/inscription", "gcfi.panel.company-code=gcfi",
+                "gcfi.auth.public-url=https://panel.example.test/panel/index.html",
+                "gcfi.auth.mail.from=recette@example.test"})
 class AuthIT {
 
     @Container
     @ServiceConnection
     static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:17");
+
+    @Container
+    static final GenericContainer<?> mail = new GenericContainer<>("axllent/mailpit:v1.27")
+            .withExposedPorts(1025, 8025);
+
+    @DynamicPropertySource
+    static void mailProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.mail.host", mail::getHost);
+        registry.add("spring.mail.port", () -> mail.getMappedPort(1025));
+    }
 
     private static final String PASSWORD = "test-fixture-long-password";
 
@@ -71,7 +87,7 @@ class AuthIT {
         assertThat(invitation.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         URI link = URI.create(invitation.getBody().path("link").asText());
         assertThat(link.getHost()).isEqualTo("panel.example.test");
-        assertThat(link.getQuery()).isNull();
+        assertThat(link.getQuery()).isEqualTo("entreprise=gcfi");
         String token = link.getFragment().substring("token=".length());
 
         Map<String, String> registration = Map.of("token", token, "name", "Caissier", "password", PASSWORD);
@@ -125,11 +141,83 @@ class AuthIT {
         }
         assertThat(login("expiry", "expiry@example.test", PASSWORD).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_logs WHERE action = 'LOGIN_FAILED'",
-                Long.class)).isEqualTo(5);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM audit_logs l JOIN companies c ON c.id = l.company_id
+                WHERE l.action = 'LOGIN_FAILED' AND c.code = 'expiry'
+                """, Long.class)).isEqualTo(5);
         jdbc.update("UPDATE accounts SET locked_until = CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE email = ?",
                 "expiry@example.test");
         assertThat(login("expiry", "expiry@example.test", PASSWORD).getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void verifiesPublicSignupAndResetsOnlyTheAccountInTheSelectedCompany() throws Exception {
+        String email = "inscription@example.test";
+        assertThat(post("/signup", Map.of("email", email), null, true).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM accounts WHERE email = ?", Long.class, email)).isZero();
+
+        URI activation = emailLink(email, "Confirmez votre inscription");
+        var signup = Map.of("token", activation.getFragment().substring("activate=".length()),
+                "companyName", "Entreprise inscrite", "name", "Nouveau propriétaire", "password", PASSWORD);
+        var completed = post("/signup/complete", signup, null, true);
+        assertThat(completed.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        String company = completed.getBody().path("companyCode").asText();
+        assertThat(company).startsWith("espace-");
+        assertThat(emailLink(email, "Votre espace").getQuery()).isEqualTo("entreprise=" + company);
+        assertThat(post("/signup/complete", signup, null, true).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(login("gcfi", email, PASSWORD).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+
+        var browserSession = post("/login", Map.of("companyCode", company, "email", email, "password", PASSWORD,
+                "rememberMe", false), null, true);
+        String browserCookie = sessionCookie(browserSession);
+        assertThat(browserSession.getHeaders().getFirst(HttpHeaders.SET_COOKIE)).doesNotContain("Max-Age=");
+        var persistentSession = post("/login", Map.of("companyCode", company, "email", email, "password", PASSWORD,
+                "rememberMe", true), null, true);
+        String persistentCookie = sessionCookie(persistentSession);
+        assertThat(persistentSession.getHeaders().getFirst(HttpHeaders.SET_COOKIE)).contains("Max-Age=28800");
+        assertThat(getSession(browserCookie).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(http.exchange("/api/v1/auth/session?companyCode=gcfi", HttpMethod.GET,
+                new HttpEntity<>(sessionHeaders(browserCookie)), JsonNode.class).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+
+        var recovery = post("/password/forgot", Map.of("companyCode", company, "email", email), null, true);
+        var unknown = post("/password/forgot", Map.of("companyCode", "gcfi", "email", email), null, true);
+        assertThat(recovery.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(recovery.getBody()).isEqualTo(unknown.getBody());
+        URI reset = emailLink(email, "Réinitialisez votre mot de passe");
+        assertThat(reset.getQuery()).isEqualTo("entreprise=" + company);
+        String newPassword = "new-test-fixture-long-password";
+        var change = Map.of("token", reset.getFragment().substring("reset=".length()), "password", newPassword);
+        assertThat(post("/password/reset", change, null, true).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(post("/password/reset", change, null, true).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(getSession(browserCookie).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(getSession(persistentCookie).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(login(company, email, PASSWORD).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(login(company, email, newPassword).getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    private URI emailLink(String email, String subjectStart) throws InterruptedException {
+        String server = "http://" + mail.getHost() + ":" + mail.getMappedPort(8025);
+        for (int attempt = 0; attempt < 60; attempt++) {
+            JsonNode inbox = http.getForObject(server + "/api/v1/messages", JsonNode.class);
+            for (JsonNode message : inbox.path("messages")) {
+                if (message.path("Subject").asText().startsWith(subjectStart)
+                        && message.path("To").path(0).path("Address").asText().equals(email)) {
+                    JsonNode content = http.getForObject(server + "/api/v1/message/" + message.path("ID").asText(),
+                            JsonNode.class);
+                    return Stream.of(content.path("Text").asText().split("\\R"))
+                            .filter(line -> line.startsWith("https://")).findFirst().map(URI::create).orElseThrow();
+                }
+            }
+            Thread.sleep(100);
+        }
+        throw new AssertionError("Courriel de recette non reçu");
+    }
+
+    private static HttpHeaders sessionHeaders(String cookie) {
+        var headers = new HttpHeaders();
+        headers.add(HttpHeaders.COOKIE, cookie);
+        return headers;
     }
 
     private ResponseEntity<JsonNode> login(String companyCode, String email, String password) {
@@ -144,12 +232,10 @@ class AuthIT {
     }
 
     private ResponseEntity<JsonNode> getSession(String cookie) {
-        var headers = new HttpHeaders();
-        headers.add(HttpHeaders.COOKIE, cookie);
-        return http.exchange("/api/v1/auth/session", HttpMethod.GET, new HttpEntity<>(headers), JsonNode.class);
+        return http.exchange("/api/v1/auth/session", HttpMethod.GET, new HttpEntity<>(sessionHeaders(cookie)), JsonNode.class);
     }
 
-    private ResponseEntity<JsonNode> post(String path, Map<String, String> body, String cookie, boolean sendMarker) {
+    private ResponseEntity<JsonNode> post(String path, Map<String, ?> body, String cookie, boolean sendMarker) {
         var headers = new HttpHeaders();
         if (sendMarker) {
             headers.set("X-GCFI-Request", "1");
