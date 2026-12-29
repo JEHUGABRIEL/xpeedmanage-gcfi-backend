@@ -14,8 +14,9 @@
   let playing = !reducedMotion.matches;
   let hovering = false;
   let timer;
-  let signIn = document.body.dataset.view === "sign-in";
-  let signInDeadline;
+  const automaticViews = new Set(["sign-in", "public-signup", "verify-signup", "complete-signup", "registration"]);
+  let automatic = automaticViews.has(document.body.dataset.view);
+  let automaticDeadline;
 
   function showPhoto(next, announce) {
     photos[index].hidden = true;
@@ -32,15 +33,15 @@
     if (!playing || !visible || hovering || document.hidden) {
       return;
     }
-    const delay = signIn ? 2100 : 5500;
-    if (signIn) {
-      signInDeadline ??= performance.now() + 4600;
-      if (index === photos.length - 1 || performance.now() + delay >= signInDeadline) {
+    const delay = automatic ? 2100 : 5500;
+    if (automatic) {
+      automaticDeadline ??= performance.now() + 4600;
+      if (index === photos.length - 1 || performance.now() + delay >= automaticDeadline) {
         return;
       }
     }
     timer = setTimeout(() => {
-      if (!signIn || performance.now() < signInDeadline) {
+      if (!automatic || performance.now() < automaticDeadline) {
         showPhoto(index + 1, false);
         schedule();
       }
@@ -77,13 +78,13 @@
   });
 
   new MutationObserver(() => {
-    const next = document.body.dataset.view === "sign-in";
-    if (next === signIn) {
+    const next = automaticViews.has(document.body.dataset.view);
+    if (next === automatic) {
       return;
     }
-    signIn = next;
-    signInDeadline = undefined;
-    if (signIn) {
+    automatic = next;
+    automaticDeadline = undefined;
+    if (automatic) {
       showPhoto(0, false);
     }
     schedule();

@@ -530,4 +530,5 @@ body[data-mode="auth"] .theme-toggle {
   body[data-mode="auth"] .theme-toggle { width: 36px; height: 36px; }
 }
 
-body[data-view="sign-in"] .carousel-controls { display: none; }
+:is([data-view="sign-in"], [data-view="public-signup"], [data-view="verify-signup"],
+    [data-view="complete-signup"], [data-view="registration"]) .carousel-controls { display: none; }

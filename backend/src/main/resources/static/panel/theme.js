@@ -12,7 +12,7 @@
   }
 
   function apply() {
-    const dark = (preference || (media.matches ? "dark" : "light")) === "dark";
+    const dark = (preference || document.documentElement.dataset.defaultTheme || (media.matches ? "dark" : "light")) === "dark";
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     const control = document.getElementById("theme-toggle");
     if (control) {

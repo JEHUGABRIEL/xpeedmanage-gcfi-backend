@@ -12,45 +12,6 @@ const expirationFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium",
 let linkToken = null;
 let signupChallenge = null;
 
-class ApiError extends Error {
-  constructor(status, message) {
-    super(message);
-    this.status = status;
-  }
-}
-
-function api(path, options) {
-  return requestJson("/api/v1/auth" + path, options);
-}
-
-async function requestJson(path, { method = "GET", body } = {}) {
-  const headers = { Accept: "application/json" };
-  if (method === "POST") {
-    headers["X-GCFI-Request"] = "1";
-  }
-  if (body !== undefined) {
-    headers["Content-Type"] = "application/json";
-  }
-
-  let response;
-  try {
-    response = await fetch(path, {
-      method,
-      headers,
-      credentials: "same-origin",
-      body: body === undefined ? undefined : JSON.stringify(body)
-    });
-  } catch {
-    throw new ApiError(0, "Connexion au serveur impossible. Réessayez.");
-  }
-
-  const result = await response.json().catch(() => null);
-  if (!response.ok || result === null) {
-    throw new ApiError(response.status, result?.error || "Le serveur n’a pas pu traiter la demande.");
-  }
-  return result;
-}
-
 function message(id, text = "") {
   const feedback = element(id);
   feedback.textContent = text;
@@ -97,7 +58,8 @@ function showLogin(notice = "", email = "", focus = true) {
   show("sign-in", focus);
 }
 
-function showAccount(user) {
+function showAccount(user, companyCode) {
+  element("dashboard-link").href = "./dashboard.html?entreprise=" + encodeURIComponent(companyCode);
   element("account-name").textContent = user.displayName;
   element("account-email").textContent = user.email;
   element("account-role").textContent = roleLabels[user.role] || user.role;
@@ -154,14 +116,6 @@ function openAuthRoute() {
   return true;
 }
 
-async function panelCompany() {
-  const company = new URLSearchParams(window.location.search).get("entreprise");
-  if (company !== null && /^[a-z0-9][a-z0-9-]{0,62}$/i.test(company)) {
-    return company;
-  }
-  return (await requestJson("/panel/settings")).companyCode;
-}
-
 function validConfirmation(form, errorId) {
   const password = form.elements.password.value;
   if (password !== form.elements.confirmation.value) {
@@ -215,7 +169,7 @@ element("login-form").addEventListener("submit", (event) => {
     clearFragment();
     form.elements.password.value = "";
     message("login-notice");
-    showAccount(session.account);
+    showAccount(session.account, companyCode);
   });
 });
 
@@ -322,7 +276,7 @@ bindAction("verify-signup", async (form, { code }) => {
   const result = await api("/signup/verify", { method: "POST", body: { challengeId: signupChallenge, code } });
   signupChallenge = null;
   form.reset();
-  const url = new URL(window.location.href);
+  const url = new URL("./dashboard.html", window.location.href);
   url.searchParams.set("entreprise", result.companyCode);
   window.location.replace(url.pathname + url.search);
 });
@@ -362,7 +316,7 @@ async function start() {
     const companyCode = await panelCompany();
     const account = await api("/session?companyCode=" + encodeURIComponent(companyCode));
     if (waiting()) {
-      showAccount(account);
+      showAccount(account, companyCode);
     }
   } catch (error) {
     if (waiting()) {
