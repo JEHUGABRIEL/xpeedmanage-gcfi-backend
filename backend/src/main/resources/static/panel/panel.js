@@ -59,11 +59,13 @@ function message(id, text = "") {
 function show(view, focus = true) {
   for (const button of document.querySelectorAll("[data-password-toggle]")) {
     element(button.getAttribute("aria-controls")).type = "password";
-    button.textContent = "Afficher";
+    button.dataset.visible = "false";
+    button.setAttribute("aria-label", "Afficher le mot de passe");
+    button.title = "Afficher le mot de passe";
   }
   document.body.dataset.view = view;
   document.body.dataset.mode = view === "account" ? "account" : "auth";
-  document.querySelector('meta[name="theme-color"]').content = view === "account" ? "#0b101d" : "#f6f5f3";
+  document.querySelector('meta[name="theme-color"]').content = view === "account" || document.documentElement.dataset.theme === "dark" ? "#0b101d" : "#f6f5f3";
   element("loading").hidden = true;
   for (const id of views) {
     element(id).hidden = id !== view;
@@ -176,7 +178,10 @@ for (const toggle of document.querySelectorAll("[data-password-toggle]")) {
     const input = element(toggle.getAttribute("aria-controls"));
     const showPassword = input.type === "password";
     input.type = showPassword ? "text" : "password";
-    toggle.textContent = showPassword ? "Masquer" : "Afficher";
+    toggle.dataset.visible = String(showPassword);
+    const action = showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe";
+    toggle.setAttribute("aria-label", action);
+    toggle.title = action;
   });
 }
 

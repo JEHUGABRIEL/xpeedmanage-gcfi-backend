@@ -8,7 +8,9 @@
   <meta name="theme-color" content="#f6f5f3">
   <title>GCFI WiFi Zone</title>
   <link rel="stylesheet" href="./panel.css">
+  <script src="./theme.js"></script>
   <script src="./panel.js" defer></script>
+  <script src="./carousel.js" defer></script>
 </head>
 <body data-view="sign-in" data-mode="auth">
   <header class="header">
@@ -28,6 +30,20 @@
         <h1>Votre espace<br> WiFi Zone</h1>
       </div>
       <div class="auth-intro">
+        <section id="auth-carousel" class="auth-carousel" aria-label="Le Wi-Fi en images" aria-roledescription="carrousel">
+          <div class="carousel-images">
+            <img data-src="./wifi-quartier.jpg" width="1536" height="1024" fetchpriority="high" decoding="async" alt="">
+            <img data-src="./installation-wifi.jpg" width="1536" height="1024" fetchpriority="low" decoding="async" alt="" hidden>
+            <img data-src="./poste-connecte.jpg" width="1536" height="1024" fetchpriority="low" decoding="async" alt="" hidden>
+          </div>
+          <div class="carousel-controls" aria-label="Commandes du carrousel">
+            <button id="carousel-toggle" type="button">Mettre en pause</button>
+            <button id="carousel-prev" type="button" aria-label="Image précédente">&#8592;</button>
+            <span id="carousel-count" aria-hidden="true">1 / 3</span>
+            <button id="carousel-next" type="button" aria-label="Image suivante">&#8594;</button>
+          </div>
+          <span id="carousel-announcement" class="visually-hidden" role="status"></span>
+        </section>
         <div class="brand">
           <img class="brand-mark" src="./gcfi-mark.png" width="46" height="46" alt="">
           <div>
@@ -38,27 +54,23 @@
         <div class="auth-intro-copy">
           <h2>Vendez vos tickets WiFi. Encaissez sur Orange Money et Telecel.</h2>
           <p>Un seul écran pour vos routeurs MikroTik, votre stock de tickets et vos recettes. Pensé pour Bangui, la province et les connexions lentes.</p>
-          <dl class="auth-services">
-            <div><dt>Orange Money</dt><dd>Encaissement et reversement</dd></div>
-            <div><dt>Telecel Money</dt><dd>Encaissement et reversement</dd></div>
-            <div><dt>MikroTik</dt><dd>API et WireGuard</dd></div>
-          </dl>
-          <div class="auth-gallery">
-            <img src="./wifi-quartier.jpg" width="1536" height="1024" loading="lazy" alt="Des habitants utilisent leur téléphone devant un commerce.">
-            <img src="./installation-wifi.jpg" width="1536" height="1024" loading="lazy" alt="Un technicien installe un point Wi-Fi.">
-            <img src="./poste-connecte.jpg" width="1536" height="1024" loading="lazy" alt="Une personne travaille sur son ordinateur portable.">
-          </div>
         </div>
-        <p class="auth-location">Bangui, République centrafricaine · FCFA (XAF)</p>
       </div>
     </aside>
 
     <div class="content">
+      <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Activer le thème sombre" title="Activer le thème sombre">
+        <svg class="moon-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20.9 13.35A8.7 8.7 0 0 1 10.65 3.1a8.9 8.9 0 1 0 10.25 10.25Z"/>
+        </svg>
+        <svg class="sun-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>
+        </svg>
+      </button>
       <noscript><p class="card">Activez JavaScript dans votre navigateur pour accéder au panel.</p></noscript>
       <p id="loading" class="card" role="status" hidden>Vérification de la session…</p>
       <section id="sign-in" class="card auth-card" aria-labelledby="sign-in-title" hidden>
         <h1 id="sign-in-title" tabindex="-1">Connexion</h1>
-        <p class="description">Accédez à votre espace GCFI WiFi Zone.</p>
         <p id="login-notice" class="notice" role="status" hidden></p>
         <form id="login-form" method="post">
           <div class="field">
@@ -69,7 +81,12 @@
             <label for="login-password">Mot de passe</label>
             <div class="password-field">
               <input id="login-password" name="password" type="password" maxlength="72" autocomplete="current-password" required>
-              <button type="button" class="password-toggle" data-password-toggle aria-controls="login-password">Afficher</button>
+              <button type="button" class="password-toggle" data-password-toggle aria-controls="login-password" aria-label="Afficher le mot de passe" title="Afficher le mot de passe">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/>
+                  <path class="eye-slash" d="m3 3 18 18"/>
+                </svg>
+              </button>
             </div>
           </div>
           <div class="login-options">
@@ -79,8 +96,7 @@
           <p id="login-error" class="error" role="alert" hidden></p>
           <button class="button primary" type="submit">Se connecter</button>
         </form>
-        <p class="help first-login">Pas encore de compte ? <a href="#inscription">S&#39;inscrire</a></p>
-        <footer class="auth-footer">© GCFI Telecom · Tous droits réservés</footer>
+        <p class="help first-login"><a href="#inscription">S&#39;inscrire</a></p>
       </section>
 
       <section id="registration" class="card auth-card" aria-labelledby="registration-title" hidden>
@@ -152,7 +168,12 @@
             <label for="complete-signup-password">Mot de passe</label>
             <div class="password-field">
               <input id="complete-signup-password" name="password" type="password" minlength="15" maxlength="72" autocomplete="new-password" required>
-              <button class="password-toggle" type="button" data-password-toggle aria-controls="complete-signup-password">Afficher</button>
+              <button class="password-toggle" type="button" data-password-toggle aria-controls="complete-signup-password" aria-label="Afficher le mot de passe" title="Afficher le mot de passe">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/>
+                  <path class="eye-slash" d="m3 3 18 18"/>
+                </svg>
+              </button>
             </div>
             <p class="help">Au moins 15 caractères et au plus 72 octets UTF-8.</p>
           </div>
@@ -173,7 +194,12 @@
             <label for="reset-password-password">Mot de passe</label>
             <div class="password-field">
               <input id="reset-password-password" name="password" type="password" minlength="15" maxlength="72" autocomplete="new-password" required>
-              <button class="password-toggle" type="button" data-password-toggle aria-controls="reset-password-password">Afficher</button>
+              <button class="password-toggle" type="button" data-password-toggle aria-controls="reset-password-password" aria-label="Afficher le mot de passe" title="Afficher le mot de passe">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/>
+                  <path class="eye-slash" d="m3 3 18 18"/>
+                </svg>
+              </button>
             </div>
             <p class="help">Au moins 15 caractères et au plus 72 octets UTF-8.</p>
           </div>
